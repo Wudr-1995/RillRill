@@ -235,10 +235,7 @@ class TaskManager {
             });
         }
         
-        // Global click to hide context menu
-        document.addEventListener('click', () => {
-            this.hideContextMenu();
-        });
+        // Context menu functionality removed
         
         // Resize handle drag functionality
         if (this.resizeHandle) {
@@ -437,43 +434,15 @@ class TaskManager {
         taskElement.addEventListener('contextmenu', (e) => {
             e.preventDefault();
             e.stopPropagation();
-            this.showContextMenu(e, task.id);
+            this.confirmDeleteTask(task.id);
         });
         
         return taskElement;
     }
     
-    showContextMenu(event, taskId) {
-        this.hideContextMenu();
-        
-        const contextMenu = document.createElement('div');
-        contextMenu.className = 'task-context-menu';
-        contextMenu.style.left = `${event.clientX}px`;
-        contextMenu.style.top = `${event.clientY}px`;
-        
-        const deleteItem = document.createElement('div');
-        deleteItem.className = 'context-menu-item';
-        deleteItem.textContent = '删除任务';
-        deleteItem.addEventListener('click', (e) => {
-            e.stopPropagation();
-            this.confirmDeleteTask(taskId);
-        });
-        
-        contextMenu.appendChild(deleteItem);
-        document.body.appendChild(contextMenu);
-        
-        this.currentContextMenu = contextMenu;
-    }
-    
-    hideContextMenu() {
-        if (this.currentContextMenu) {
-            this.currentContextMenu.remove();
-            this.currentContextMenu = null;
-        }
-    }
+    // Context menu methods removed - right-click now directly triggers delete confirmation
     
     confirmDeleteTask(taskId) {
-        this.hideContextMenu();
         
         const task = this.tasks.find(t => t.id === taskId);
         if (!task) return;
