@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, dialog } = require('electron');
 const path = require('path');
 
 let mainWindow;
@@ -141,4 +141,20 @@ ipcMain.handle('get-window-position', () => {
 
 ipcMain.on('quit-application', () => {
   app.quit();
+});
+
+// Handle delete confirmation dialog
+ipcMain.handle('show-delete-confirmation', async (event, taskName, taskTime) => {
+  const result = await dialog.showMessageBox(mainWindow, {
+    type: 'warning',
+    buttons: ['删除', '取消'],
+    defaultId: 1, // 默认选中"取消"
+    cancelId: 1,
+    title: '确认删除',
+    message: `确定要删除任务 "${taskName}" 吗？`,
+    detail: `累计时间 ${taskTime} 将会丢失。`,
+    noLink: true
+  });
+  
+  return result.response === 0; // 返回true表示用户选择了"删除"
 });

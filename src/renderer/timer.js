@@ -442,35 +442,28 @@ class TaskManager {
     
     // Context menu methods removed - right-click now directly triggers delete confirmation
     
-    confirmDeleteTask(taskId) {
-        
+    async confirmDeleteTask(taskId) {
         const task = this.tasks.find(t => t.id === taskId);
         if (!task) return;
         
-        const dialog = document.createElement('div');
-        dialog.className = 'confirmation-dialog';
-        dialog.innerHTML = `
-            <h3>确认删除</h3>
-            <p>确定要删除任务 "${task.name}" 吗？<br>累计时间 ${task.getFormattedTime()} 将会丢失。</p>
-            <div class="confirmation-buttons">
-                <button class="confirm-btn">删除</button>
-                <button class="cancel-btn">取消</button>
-            </div>
-        `;
-        
-        const confirmBtn = dialog.querySelector('.confirm-btn');
-        const cancelBtn = dialog.querySelector('.cancel-btn');
-        
-        confirmBtn.addEventListener('click', () => {
-            this.deleteTask(taskId);
-            dialog.remove();
-        });
-        
-        cancelBtn.addEventListener('click', () => {
-            dialog.remove();
-        });
-        
-        document.body.appendChild(dialog);
+        try {
+            // Use native Electron dialog
+            const confirmed = await ipcRenderer.invoke('show-delete-confirmation', 
+                task.name, 
+                task.getFormattedTime()
+            );
+            
+            if (confirmed) {
+                this.deleteTask(taskId);
+            }
+        } catch (error) {
+            console.error('Failed to show delete confirmation:', error);
+            // Fallback to simple confirmation
+            const confirmed = confirm(`确定要删除任务 "${task.name}" 吗？\n累计时间 ${task.getFormattedTime()} 将会丢失。`);
+            if (confirmed) {
+                this.deleteTask(taskId);
+            }
+        }
     }
 }
 

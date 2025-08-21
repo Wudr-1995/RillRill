@@ -396,71 +396,7 @@ html, body {
 
 /* Context menu styles removed - right-click now directly triggers delete confirmation */
 
-/* Confirmation dialog */
-.confirmation-dialog {
-    position: fixed;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    background: var(--task-bg-color);
-    border: 2px solid var(--task-border-color);
-    border-radius: 8px;
-    padding: 20px;
-    z-index: 1001;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    min-width: 250px;
-    text-align: center;
-}
-
-.confirmation-dialog h3 {
-    margin: 0 0 12px 0;
-    font-size: 14px;
-    color: var(--task-text-color);
-}
-
-.confirmation-dialog p {
-    margin: 0 0 16px 0;
-    font-size: 12px;
-    color: rgba(255, 255, 255, 0.8);
-}
-
-.confirmation-buttons {
-    display: flex;
-    gap: 8px;
-    justify-content: center;
-}
-
-.confirm-btn,
-.cancel-btn {
-    padding: 6px 16px;
-    border: 1px solid var(--task-border-color);
-    border-radius: 4px;
-    font-size: 12px;
-    cursor: pointer;
-    transition: all 0.2s ease;
-}
-
-.confirm-btn {
-    background: #ef4444;
-    color: white;
-    border-color: #ef4444;
-}
-
-.confirm-btn:hover {
-    background: #dc2626;
-    border-color: #dc2626;
-}
-
-.cancel-btn {
-    background: rgba(255, 255, 255, 0.1);
-    color: var(--task-text-color);
-}
-
-.cancel-btn:hover {
-    background: rgba(255, 255, 255, 0.2);
-}
+/* Custom confirmation dialog styles removed - now using native Electron dialog */
 
 /* Task bar resize handle */
 .task-bar-resize-handle {
