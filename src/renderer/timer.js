@@ -184,6 +184,10 @@ class TaskManager {
         this.setupEventListeners();
         this.updateVisibility();
         this.renderTasks();
+        // Initial window size update with a small delay to ensure UI is ready
+        setTimeout(() => {
+            this.updateWindowSize();
+        }, 100);
     }
     
     setupEventListeners() {
@@ -236,6 +240,7 @@ class TaskManager {
         this.isExpanded = !this.isExpanded;
         this.saveData();
         this.updateExpansion();
+        this.updateWindowSize();
     }
     
     updateVisibility() {
@@ -269,6 +274,31 @@ class TaskManager {
         this.isVisible = visible;
         this.saveData();
         this.updateVisibility();
+        this.updateWindowSize();
+    }
+    
+    updateWindowSize() {
+        // Calculate required height based on task bar state
+        const baseHeight = 120; // Timer container height
+        let additionalHeight = 0;
+        
+        if (this.isVisible) {
+            additionalHeight += 30; // Toggle button height
+            
+            if (this.isExpanded) {
+                additionalHeight += 80; // Minimum task bar height
+            }
+        }
+        
+        const totalHeight = baseHeight + additionalHeight;
+        
+        // Get current window width or use default
+        const currentWidth = 120; // Default width, could be retrieved from settings
+        
+        // Send resize request to main process
+        if (typeof ipcRenderer !== 'undefined') {
+            ipcRenderer.send('set-window-size', currentWidth, totalHeight);
+        }
     }
     
     showAddTaskInput() {
