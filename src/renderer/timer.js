@@ -33,6 +33,7 @@ class TaskManager {
         this.currentTaskId = null;
         this.isVisible = true;
         this.isExpanded = false;
+        this.customHeight = 120; // Default height
         this.loadData();
         this.initializeUI();
     }
@@ -46,6 +47,7 @@ class TaskManager {
                 currentTaskId: this.currentTaskId,
                 isVisible: this.isVisible,
                 isExpanded: this.isExpanded,
+                customHeight: this.customHeight,
                 lastUpdated: new Date().toISOString()
             };
             localStorage.setItem('taskData', JSON.stringify(taskData));
@@ -64,6 +66,7 @@ class TaskManager {
                     this.currentTaskId = taskData.currentTaskId || null;
                     this.isVisible = taskData.isVisible !== undefined ? taskData.isVisible : true;
                     this.isExpanded = taskData.isExpanded !== undefined ? taskData.isExpanded : false;
+                    this.customHeight = taskData.customHeight || 120;
                 } else {
                     this.recoverFromCorruption();
                 }
@@ -99,6 +102,7 @@ class TaskManager {
         this.currentTaskId = null;
         this.isVisible = true;
         this.isExpanded = false;
+        this.customHeight = 120;
         this.saveData();
     }
     
@@ -180,6 +184,7 @@ class TaskManager {
         this.addTaskInput = document.querySelector('.add-task-input');
         this.confirmAddBtn = document.querySelector('.confirm-add-task');
         this.cancelAddBtn = document.querySelector('.cancel-add-task');
+        this.resizeHandle = document.querySelector('.task-bar-resize-handle');
         
         this.setupEventListeners();
         this.updateVisibility();
@@ -234,6 +239,52 @@ class TaskManager {
         document.addEventListener('click', () => {
             this.hideContextMenu();
         });
+        
+        // Resize handle drag functionality
+        if (this.resizeHandle) {
+            this.setupResizeHandle();
+        }
+    }
+    
+    setupResizeHandle() {
+        let isResizing = false;
+        let startY = 0;
+        let startHeight = 0;
+        
+        this.resizeHandle.addEventListener('mousedown', (e) => {
+            isResizing = true;
+            startY = e.clientY;
+            startHeight = this.customHeight;
+            e.preventDefault();
+            
+            const handleMouseMove = (e) => {
+                if (!isResizing) return;
+                
+                const deltaY = e.clientY - startY;
+                const newHeight = Math.max(120, Math.min(300, startHeight + deltaY));
+                
+                this.customHeight = newHeight;
+                this.updateTaskBarHeight();
+                this.updateWindowSize();
+            };
+            
+            const handleMouseUp = () => {
+                isResizing = false;
+                document.removeEventListener('mousemove', handleMouseMove);
+                document.removeEventListener('mouseup', handleMouseUp);
+                this.saveData();
+            };
+            
+            document.addEventListener('mousemove', handleMouseMove);
+            document.addEventListener('mouseup', handleMouseUp);
+        });
+    }
+    
+    updateTaskBarHeight() {
+        if (this.taskBar && this.isExpanded) {
+            this.taskBar.style.minHeight = `${this.customHeight}px`;
+            this.taskBar.style.maxHeight = `${this.customHeight}px`;
+        }
     }
     
     toggleExpanded() {
@@ -262,10 +313,14 @@ class TaskManager {
                 this.taskToggle.classList.add('expanded');
                 this.taskBar.classList.remove('collapsed');
                 this.taskBar.classList.add('expanded');
+                this.updateTaskBarHeight();
             } else {
                 this.taskToggle.classList.remove('expanded');
                 this.taskBar.classList.remove('expanded');
                 this.taskBar.classList.add('collapsed');
+                // Clear custom height when collapsed
+                this.taskBar.style.minHeight = '';
+                this.taskBar.style.maxHeight = '';
             }
         }
     }
@@ -286,7 +341,7 @@ class TaskManager {
             additionalHeight += 30; // Toggle button height
             
             if (this.isExpanded) {
-                additionalHeight += 80; // Minimum task bar height
+                additionalHeight += this.customHeight; // Use custom height
             }
         }
         
@@ -312,8 +367,11 @@ class TaskManager {
     
     hideAddTaskInput() {
         if (this.addTaskBtn && this.addTaskInputContainer) {
-            this.addTaskBtn.style.display = 'flex';
             this.addTaskInputContainer.style.display = 'none';
+            this.addTaskBtn.style.display = 'flex';
+            // Force visibility to ensure button appears
+            this.addTaskBtn.style.visibility = 'visible';
+            this.addTaskBtn.style.opacity = '1';
         }
     }
     
@@ -336,15 +394,7 @@ class TaskManager {
         
         this.taskList.innerHTML = '';
         
-        if (this.tasks.length === 0) {
-            const emptyMessage = document.createElement('div');
-            emptyMessage.className = 'empty-message';
-            emptyMessage.style.cssText = 'padding: 16px; text-align: center; color: rgba(255, 255, 255, 0.5); font-size: 12px;';
-            emptyMessage.textContent = '暂无任务，点击 + 添加新任务';
-            this.taskList.appendChild(emptyMessage);
-            return;
-        }
-        
+        // Always show task list, even if empty
         this.tasks.forEach(task => {
             const taskElement = this.createTaskElement(task);
             this.taskList.appendChild(taskElement);
