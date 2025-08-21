@@ -7,8 +7,35 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="timer-container">
-        <div id="timer-display">300</div>
+    <div id="app-container">
+        <!-- Existing timer container -->
+        <div id="timer-container">
+            <div id="timer-display">300</div>
+        </div>
+        
+        <!-- Toggle button for task bar (initially hidden) -->
+        <div id="task-toggle" class="task-toggle" style="display: none;">
+            <span class="toggle-arrow">▼</span>
+        </div>
+        
+        <!-- Task bar container (initially hidden) -->
+        <div id="task-bar" class="task-bar collapsed" style="display: none;">
+            <div class="task-header">
+                <span class="current-task-label">当前任务</span>
+                <button class="add-task-btn" title="添加任务">+</button>
+            </div>
+            
+            <div class="task-list" id="task-list">
+                <!-- Task items will be dynamically generated -->
+            </div>
+            
+            <!-- Input for new task (initially hidden) -->
+            <div class="add-task-input-container" style="display: none;">
+                <input type="text" class="add-task-input" placeholder="输入任务名称..." maxlength="50">
+                <button class="confirm-add-task">✓</button>
+                <button class="cancel-add-task">✕</button>
+            </div>
+        </div>
     </div>
     <script src="timer.js"></script>
 </body>

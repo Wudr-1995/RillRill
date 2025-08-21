@@ -1,5 +1,430 @@
 const { ipcRenderer } = require('electron');
 
+// Task class for individual tasks
+class Task {
+    constructor(name) {
+        this.id = `task-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+        this.name = name;
+        this.totalTime = 0; // Total seconds accumulated
+        this.completed = false;
+        this.createdAt = new Date().toISOString();
+    }
+    
+    addTime(seconds) {
+        this.totalTime += seconds;
+    }
+    
+    getFormattedTime() {
+        const hours = Math.floor(this.totalTime / 3600);
+        const minutes = Math.floor((this.totalTime % 3600) / 60);
+        const seconds = this.totalTime % 60;
+        
+        if (hours > 0) {
+            return `${hours}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+        }
+        return `${minutes}:${seconds.toString().padStart(2, '0')}`;
+    }
+}
+
+// Task Manager class
+class TaskManager {
+    constructor() {
+        this.tasks = [];
+        this.currentTaskId = null;
+        this.isVisible = true;
+        this.isExpanded = false;
+        this.loadData();
+        this.initializeUI();
+    }
+    
+    // Data persistence methods
+    saveData() {
+        try {
+            const taskData = {
+                version: '2.0',
+                tasks: this.tasks,
+                currentTaskId: this.currentTaskId,
+                isVisible: this.isVisible,
+                isExpanded: this.isExpanded,
+                lastUpdated: new Date().toISOString()
+            };
+            localStorage.setItem('taskData', JSON.stringify(taskData));
+        } catch (error) {
+            console.error('Failed to save task data:', error);
+        }
+    }
+    
+    loadData() {
+        try {
+            const savedData = localStorage.getItem('taskData');
+            if (savedData) {
+                const taskData = JSON.parse(savedData);
+                if (this.validateTaskData(taskData)) {
+                    this.tasks = taskData.tasks || [];
+                    this.currentTaskId = taskData.currentTaskId || null;
+                    this.isVisible = taskData.isVisible !== undefined ? taskData.isVisible : true;
+                    this.isExpanded = taskData.isExpanded !== undefined ? taskData.isExpanded : false;
+                } else {
+                    this.recoverFromCorruption();
+                }
+            } else {
+                this.initializeDefaultData();
+            }
+        } catch (error) {
+            console.error('Failed to load task data:', error);
+            this.recoverFromCorruption();
+        }
+    }
+    
+    validateTaskData(data) {
+        if (!data || typeof data !== 'object') return false;
+        if (!Array.isArray(data.tasks)) return false;
+        
+        for (let task of data.tasks) {
+            if (!task.id || !task.name || typeof task.totalTime !== 'number') {
+                return false;
+            }
+        }
+        return true;
+    }
+    
+    recoverFromCorruption() {
+        console.warn('Task data corrupted, initializing fresh data');
+        localStorage.removeItem('taskData');
+        this.initializeDefaultData();
+    }
+    
+    initializeDefaultData() {
+        this.tasks = [];
+        this.currentTaskId = null;
+        this.isVisible = true;
+        this.isExpanded = false;
+        this.saveData();
+    }
+    
+    // Task CRUD operations
+    createTask(name) {
+        if (!name || name.trim().length === 0) return null;
+        
+        const task = new Task(name.trim());
+        this.tasks.push(task);
+        this.saveData();
+        this.renderTasks();
+        return task;
+    }
+    
+    selectTask(taskId) {
+        if (this.tasks.find(task => task.id === taskId)) {
+            this.currentTaskId = taskId;
+            this.saveData();
+            this.renderTasks();
+            return true;
+        }
+        return false;
+    }
+    
+    toggleTaskCompletion(taskId) {
+        const task = this.tasks.find(task => task.id === taskId);
+        if (task) {
+            task.completed = !task.completed;
+            // If completing the current task, unselect it
+            if (task.completed && this.currentTaskId === taskId) {
+                this.currentTaskId = null;
+            }
+            this.saveData();
+            this.renderTasks();
+            return true;
+        }
+        return false;
+    }
+    
+    deleteTask(taskId) {
+        const taskIndex = this.tasks.findIndex(task => task.id === taskId);
+        if (taskIndex !== -1) {
+            // If deleting the current task, unselect it
+            if (this.currentTaskId === taskId) {
+                this.currentTaskId = null;
+            }
+            this.tasks.splice(taskIndex, 1);
+            this.saveData();
+            this.renderTasks();
+            return true;
+        }
+        return false;
+    }
+    
+    addTimeToCurrentTask(seconds) {
+        if (this.currentTaskId) {
+            const task = this.tasks.find(task => task.id === this.currentTaskId);
+            if (task && !task.completed) {
+                task.addTime(seconds);
+                this.saveData();
+                this.renderTasks();
+                return true;
+            }
+        }
+        return false;
+    }
+    
+    getCurrentTask() {
+        return this.tasks.find(task => task.id === this.currentTaskId) || null;
+    }
+    
+    // UI methods
+    initializeUI() {
+        this.taskToggle = document.getElementById('task-toggle');
+        this.taskBar = document.getElementById('task-bar');
+        this.taskList = document.getElementById('task-list');
+        this.addTaskBtn = document.querySelector('.add-task-btn');
+        this.addTaskInputContainer = document.querySelector('.add-task-input-container');
+        this.addTaskInput = document.querySelector('.add-task-input');
+        this.confirmAddBtn = document.querySelector('.confirm-add-task');
+        this.cancelAddBtn = document.querySelector('.cancel-add-task');
+        
+        this.setupEventListeners();
+        this.updateVisibility();
+        this.renderTasks();
+    }
+    
+    setupEventListeners() {
+        // Toggle button click
+        if (this.taskToggle) {
+            this.taskToggle.addEventListener('click', () => {
+                this.toggleExpanded();
+            });
+        }
+        
+        // Add task button
+        if (this.addTaskBtn) {
+            this.addTaskBtn.addEventListener('click', () => {
+                this.showAddTaskInput();
+            });
+        }
+        
+        // Confirm add task
+        if (this.confirmAddBtn) {
+            this.confirmAddBtn.addEventListener('click', () => {
+                this.confirmAddTask();
+            });
+        }
+        
+        // Cancel add task
+        if (this.cancelAddBtn) {
+            this.cancelAddBtn.addEventListener('click', () => {
+                this.hideAddTaskInput();
+            });
+        }
+        
+        // Add task input
+        if (this.addTaskInput) {
+            this.addTaskInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    this.confirmAddTask();
+                } else if (e.key === 'Escape') {
+                    this.hideAddTaskInput();
+                }
+            });
+        }
+        
+        // Global click to hide context menu
+        document.addEventListener('click', () => {
+            this.hideContextMenu();
+        });
+    }
+    
+    toggleExpanded() {
+        this.isExpanded = !this.isExpanded;
+        this.saveData();
+        this.updateExpansion();
+    }
+    
+    updateVisibility() {
+        if (this.taskToggle && this.taskBar) {
+            if (this.isVisible) {
+                this.taskToggle.style.display = 'flex';
+                this.taskBar.style.display = 'block';
+                this.updateExpansion();
+            } else {
+                this.taskToggle.style.display = 'none';
+                this.taskBar.style.display = 'none';
+            }
+        }
+    }
+    
+    updateExpansion() {
+        if (this.taskToggle && this.taskBar) {
+            if (this.isExpanded) {
+                this.taskToggle.classList.add('expanded');
+                this.taskBar.classList.remove('collapsed');
+                this.taskBar.classList.add('expanded');
+            } else {
+                this.taskToggle.classList.remove('expanded');
+                this.taskBar.classList.remove('expanded');
+                this.taskBar.classList.add('collapsed');
+            }
+        }
+    }
+    
+    setVisibility(visible) {
+        this.isVisible = visible;
+        this.saveData();
+        this.updateVisibility();
+    }
+    
+    showAddTaskInput() {
+        if (this.addTaskBtn && this.addTaskInputContainer && this.addTaskInput) {
+            this.addTaskBtn.style.display = 'none';
+            this.addTaskInputContainer.style.display = 'flex';
+            this.addTaskInput.value = '';
+            this.addTaskInput.focus();
+        }
+    }
+    
+    hideAddTaskInput() {
+        if (this.addTaskBtn && this.addTaskInputContainer) {
+            this.addTaskBtn.style.display = 'flex';
+            this.addTaskInputContainer.style.display = 'none';
+        }
+    }
+    
+    confirmAddTask() {
+        if (this.addTaskInput) {
+            const taskName = this.addTaskInput.value.trim();
+            if (taskName) {
+                const newTask = this.createTask(taskName);
+                if (newTask) {
+                    // Auto-select the new task
+                    this.selectTask(newTask.id);
+                }
+            }
+            this.hideAddTaskInput();
+        }
+    }
+    
+    renderTasks() {
+        if (!this.taskList) return;
+        
+        this.taskList.innerHTML = '';
+        
+        if (this.tasks.length === 0) {
+            const emptyMessage = document.createElement('div');
+            emptyMessage.className = 'empty-message';
+            emptyMessage.style.cssText = 'padding: 16px; text-align: center; color: rgba(255, 255, 255, 0.5); font-size: 12px;';
+            emptyMessage.textContent = '暂无任务，点击 + 添加新任务';
+            this.taskList.appendChild(emptyMessage);
+            return;
+        }
+        
+        this.tasks.forEach(task => {
+            const taskElement = this.createTaskElement(task);
+            this.taskList.appendChild(taskElement);
+        });
+    }
+    
+    createTaskElement(task) {
+        const taskElement = document.createElement('div');
+        taskElement.className = 'task-item';
+        taskElement.dataset.taskId = task.id;
+        
+        if (task.completed) {
+            taskElement.classList.add('completed');
+        }
+        
+        if (this.currentTaskId === task.id) {
+            taskElement.classList.add('selected');
+        }
+        
+        taskElement.innerHTML = `
+            <input type="checkbox" class="task-checkbox" ${task.completed ? 'checked' : ''}>
+            <span class="task-name ${task.completed ? 'completed' : ''}">${task.name}</span>
+            <span class="task-time">${task.getFormattedTime()}</span>
+            ${this.currentTaskId === task.id ? '<span class="current-indicator">●</span>' : ''}
+        `;
+        
+        // Add event listeners
+        const checkbox = taskElement.querySelector('.task-checkbox');
+        checkbox.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.toggleTaskCompletion(task.id);
+        });
+        
+        taskElement.addEventListener('click', (e) => {
+            if (!task.completed) {
+                this.selectTask(task.id);
+            }
+        });
+        
+        taskElement.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            this.showContextMenu(e, task.id);
+        });
+        
+        return taskElement;
+    }
+    
+    showContextMenu(event, taskId) {
+        this.hideContextMenu();
+        
+        const contextMenu = document.createElement('div');
+        contextMenu.className = 'task-context-menu';
+        contextMenu.style.left = `${event.clientX}px`;
+        contextMenu.style.top = `${event.clientY}px`;
+        
+        const deleteItem = document.createElement('div');
+        deleteItem.className = 'context-menu-item';
+        deleteItem.textContent = '删除任务';
+        deleteItem.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.confirmDeleteTask(taskId);
+        });
+        
+        contextMenu.appendChild(deleteItem);
+        document.body.appendChild(contextMenu);
+        
+        this.currentContextMenu = contextMenu;
+    }
+    
+    hideContextMenu() {
+        if (this.currentContextMenu) {
+            this.currentContextMenu.remove();
+            this.currentContextMenu = null;
+        }
+    }
+    
+    confirmDeleteTask(taskId) {
+        this.hideContextMenu();
+        
+        const task = this.tasks.find(t => t.id === taskId);
+        if (!task) return;
+        
+        const dialog = document.createElement('div');
+        dialog.className = 'confirmation-dialog';
+        dialog.innerHTML = `
+            <h3>确认删除</h3>
+            <p>确定要删除任务 "${task.name}" 吗？<br>累计时间 ${task.getFormattedTime()} 将会丢失。</p>
+            <div class="confirmation-buttons">
+                <button class="confirm-btn">删除</button>
+                <button class="cancel-btn">取消</button>
+            </div>
+        `;
+        
+        const confirmBtn = dialog.querySelector('.confirm-btn');
+        const cancelBtn = dialog.querySelector('.cancel-btn');
+        
+        confirmBtn.addEventListener('click', () => {
+            this.deleteTask(taskId);
+            dialog.remove();
+        });
+        
+        cancelBtn.addEventListener('click', () => {
+            dialog.remove();
+        });
+        
+        document.body.appendChild(dialog);
+    }
+}
+
 class CountdownTimer {
     constructor() {
         this.timeRemaining = 300; // 5 minutes default
@@ -9,6 +434,10 @@ class CountdownTimer {
         this.intervalId = null;
         this.finishTimeoutId = null;
         this.finishTime = null;
+        
+        // Task integration
+        this.taskManager = new TaskManager();
+        this.timerStartTime = null;
         
         // Drag state
         this.isDragging = false;
@@ -142,6 +571,8 @@ class CountdownTimer {
         }
         
         this.isRunning = true;
+        this.timerStartTime = Date.now();
+        
         this.intervalId = setInterval(() => {
             this.timeRemaining--;
             this.updateDisplay();
@@ -155,6 +586,13 @@ class CountdownTimer {
     }
     
     pause() {
+        // Add elapsed time to current task before pausing
+        if (this.isRunning && this.timerStartTime && this.taskManager.currentTaskId) {
+            const elapsedSeconds = Math.floor((Date.now() - this.timerStartTime) / 1000);
+            this.taskManager.addTimeToCurrentTask(elapsedSeconds);
+            this.timerStartTime = null;
+        }
+        
         this.isRunning = false;
         if (this.intervalId) {
             clearInterval(this.intervalId);
@@ -164,7 +602,13 @@ class CountdownTimer {
     }
     
     reset() {
-        this.pause();
+        // Don't add time when manually resetting
+        this.timerStartTime = null;
+        this.isRunning = false;
+        if (this.intervalId) {
+            clearInterval(this.intervalId);
+            this.intervalId = null;
+        }
         
         // Clear finished state and any pending timeout
         this.isFinished = false;
@@ -180,6 +624,12 @@ class CountdownTimer {
     }
     
     finish() {
+        // Add remaining time to current task when finishing
+        if (this.taskManager.currentTaskId && this.timerStartTime) {
+            const totalElapsed = this.initialTime;
+            this.taskManager.addTimeToCurrentTask(totalElapsed);
+        }
+        
         this.pause();
         this.timeRemaining = 0;
         this.isFinished = true;
@@ -259,6 +709,18 @@ class CountdownTimer {
         
         if (settings.opacity !== undefined) {
             ipcRenderer.send('set-opacity', settings.opacity);
+        }
+        
+        // Handle task bar visibility
+        if (settings.showTaskBar !== undefined) {
+            this.taskManager.setVisibility(settings.showTaskBar);
+        }
+        
+        // Handle task bar default expanded state
+        if (settings.taskBarDefaultExpanded !== undefined && settings.showTaskBar) {
+            if (settings.taskBarDefaultExpanded !== this.taskManager.isExpanded) {
+                this.taskManager.toggleExpanded();
+            }
         }
         
         localStorage.setItem('timerSettings', JSON.stringify(settings));

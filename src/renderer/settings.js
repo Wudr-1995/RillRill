@@ -9,7 +9,9 @@ class SettingsManager {
             windowWidth: 120,
             windowHeight: 120,
             fontSize: 'auto',
-            backgroundColor: 'rgba(0, 0, 0, 0.8)'
+            backgroundColor: 'rgba(0, 0, 0, 0.8)',
+            showTaskBar: true,
+            taskBarDefaultExpanded: false
         };
         
         this.timerInput = document.getElementById('timer-input');
@@ -21,6 +23,8 @@ class SettingsManager {
         this.alwaysOnTopCheckbox = document.getElementById('always-on-top');
         this.opacitySlider = document.getElementById('opacity-slider');
         this.opacityValue = document.getElementById('opacity-value');
+        this.showTaskBarCheckbox = document.getElementById('show-task-bar');
+        this.taskBarExpandedCheckbox = document.getElementById('task-bar-expanded');
         this.closeBtn = document.getElementById('close-btn');
         this.exitBtn = document.getElementById('exit-btn');
         
@@ -117,6 +121,16 @@ class SettingsManager {
             this.updateOpacityDisplay();
         });
         
+        this.showTaskBarCheckbox.addEventListener('change', () => {
+            this.settings.showTaskBar = this.showTaskBarCheckbox.checked;
+            // Update the task bar expanded checkbox availability
+            this.updateTaskBarExpandedAvailability();
+        });
+        
+        this.taskBarExpandedCheckbox.addEventListener('change', () => {
+            this.settings.taskBarDefaultExpanded = this.taskBarExpandedCheckbox.checked;
+        });
+        
         this.closeBtn.addEventListener('click', () => {
             this.saveAndClose();
         });
@@ -168,6 +182,11 @@ class SettingsManager {
         this.alwaysOnTopCheckbox.checked = this.settings.alwaysOnTop;
         this.opacitySlider.value = this.settings.opacity;
         this.updateOpacityDisplay();
+        
+        // Task bar settings
+        this.showTaskBarCheckbox.checked = this.settings.showTaskBar;
+        this.taskBarExpandedCheckbox.checked = this.settings.taskBarDefaultExpanded;
+        this.updateTaskBarExpandedAvailability();
     }
     
     updateOpacityDisplay() {
@@ -180,6 +199,23 @@ class SettingsManager {
             this.fontSizeValue.textContent = 'Auto';
         } else {
             this.fontSizeValue.textContent = `${this.settings.fontSize}px`;
+        }
+    }
+    
+    updateTaskBarExpandedAvailability() {
+        // Enable/disable the task bar expanded checkbox based on task bar visibility
+        this.taskBarExpandedCheckbox.disabled = !this.settings.showTaskBar;
+        
+        // Visually indicate the disabled state
+        const expandedGroup = this.taskBarExpandedCheckbox.closest('.checkbox-group');
+        if (expandedGroup) {
+            if (!this.settings.showTaskBar) {
+                expandedGroup.style.opacity = '0.5';
+                expandedGroup.style.pointerEvents = 'none';
+            } else {
+                expandedGroup.style.opacity = '1';
+                expandedGroup.style.pointerEvents = 'auto';
+            }
         }
     }
     
