@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Timer Settings</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #2a2a2a;
+            color: #ffffff;
+            padding: 20px;
+            user-select: none;
+        }
+        
+        h2 {
+            margin-bottom: 20px;
+            font-size: 18px;
+            color: #ffffff;
+        }
+        
+        .setting-group {
+            margin-bottom: 15px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 12px;
+            color: #cccccc;
+        }
+        
+        input[type="number"], input[type="range"] {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #555;
+            border-radius: 4px;
+            background: #3a3a3a;
+            color: #ffffff;
+            font-size: 14px;
+        }
+        
+        input[type="number"]:focus, input[type="range"]:focus {
+            outline: none;
+            border-color: #0066cc;
+        }
+        
+        .time-input-group {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+        
+        .time-input {
+            flex: 1;
+        }
+        
+        .preset-buttons {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-top: 10px;
+        }
+        
+        .preset-btn {
+            padding: 8px 12px;
+            border: 1px solid #555;
+            border-radius: 4px;
+            background: #3a3a3a;
+            color: #ffffff;
+            cursor: pointer;
+            font-size: 12px;
+            transition: all 0.2s ease;
+        }
+        
+        .preset-btn:hover {
+            background: #4a4a4a;
+            border-color: #666;
+        }
+        
+        .preset-btn:active {
+            transform: scale(0.95);
+        }
+        
+        input[type="checkbox"] {
+            margin-right: 8px;
+        }
+        
+        .checkbox-group {
+            display: flex;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        
+        .range-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .range-value {
+            min-width: 40px;
+            font-size: 12px;
+            color: #cccccc;
+        }
+        
+        .size-controls {
+            margin-top: 5px;
+        }
+        
+        .size-input-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+        
+        .size-input-group input {
+            flex: 1;
+            max-width: 80px;
+        }
+        
+        .size-input-group span {
+            color: #cccccc;
+            font-size: 14px;
+        }
+        
+        .font-controls, .color-controls {
+            margin-top: 5px;
+        }
+        
+        .color-presets {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+            margin-top: 8px;
+        }
+        
+        .color-btn {
+            padding: 8px 6px;
+            border: 2px solid transparent;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 11px;
+            color: #ffffff;
+            text-align: center;
+            transition: all 0.2s ease;
+        }
+        
+        .color-btn:hover {
+            border-color: #666;
+            transform: scale(1.05);
+        }
+        
+        .color-btn.active {
+            border-color: #0066cc;
+            box-shadow: 0 0 8px rgba(0, 102, 204, 0.5);
+        }
+        
+        .color-btn:active {
+            transform: scale(0.95);
+        }
+        
+        .button-group {
+            display: flex;
+            gap: 10px;
+            margin-top: 20px;
+        }
+        
+        .close-btn, .exit-btn {
+            flex: 1;
+            padding: 10px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            transition: all 0.2s ease;
+        }
+        
+        .close-btn {
+            background: #0066cc;
+            color: white;
+        }
+        
+        .close-btn:hover {
+            background: #0052a3;
+        }
+        
+        .exit-btn {
+            background: #dc2626;
+            color: white;
+        }
+        
+        .exit-btn:hover {
+            background: #b91c1c;
+        }
+        
+        .close-btn:active, .exit-btn:active {
+            transform: scale(0.98);
+        }
+    </style>
+</head>
+<body>
+    <h2>Timer Settings</h2>
+    
+    <div class="setting-group">
+        <label>Default Timer (seconds):</label>
+        <div class="time-input-group">
+            <input type="number" id="timer-input" class="time-input" min="1" max="3600" value="300">
+        </div>
+        <div class="preset-buttons">
+            <button class="preset-btn" data-time="60">1 min</button>
+            <button class="preset-btn" data-time="300">5 min</button>
+            <button class="preset-btn" data-time="600">10 min</button>
+            <button class="preset-btn" data-time="1500">25 min</button>
+        </div>
+    </div>
+    
+    <div class="setting-group">
+        <label>Window Size:</label>
+        <div class="size-controls">
+            <div class="size-input-group">
+                <input type="number" id="width-input" min="80" max="400" value="120" placeholder="Width">
+                <span>×</span>
+                <input type="number" id="height-input" min="80" max="400" value="120" placeholder="Height">
+            </div>
+            <div class="preset-buttons">
+                <button class="preset-btn" data-size="80,80">Small</button>
+                <button class="preset-btn" data-size="120,120">Default</button>
+                <button class="preset-btn" data-size="200,200">Large</button>
+                <button class="preset-btn" data-size="150,100">Wide</button>
+            </div>
+        </div>
+    </div>
+    
+    <div class="setting-group">
+        <div class="checkbox-group">
+            <input type="checkbox" id="always-on-top" checked>
+            <label for="always-on-top">Always on top</label>
+        </div>
+    </div>
+    
+    <div class="setting-group">
+        <label>Font Size:</label>
+        <div class="font-controls">
+            <div class="range-group">
+                <input type="range" id="font-size-slider" min="12" max="72" step="2" value="28" disabled>
+                <span class="range-value" id="font-size-value">Auto</span>
+            </div>
+            <div class="checkbox-group">
+                <input type="checkbox" id="auto-font-size" checked>
+                <label for="auto-font-size">Auto resize</label>
+            </div>
+            <div class="preset-buttons">
+                <button class="preset-btn" data-font-size="16">Small</button>
+                <button class="preset-btn" data-font-size="28">Medium</button>
+                <button class="preset-btn" data-font-size="48">Large</button>
+                <button class="preset-btn" data-font-size="auto">Auto</button>
+            </div>
+        </div>
+    </div>
+    
+    <div class="setting-group">
+        <label>Background Color:</label>
+        <div class="color-controls">
+            <div class="color-presets">
+                <button class="color-btn active" data-color="rgba(0, 0, 0, 0.8)" style="background: rgba(0, 0, 0, 0.8);">Dark</button>
+                <button class="color-btn" data-color="rgba(255, 255, 255, 0.9)" style="background: rgba(255, 255, 255, 0.9); color: #000;">Light</button>
+                <button class="color-btn" data-color="rgba(0, 100, 200, 0.8)" style="background: rgba(0, 100, 200, 0.8);">Blue</button>
+                <button class="color-btn" data-color="rgba(0, 150, 100, 0.8)" style="background: rgba(0, 150, 100, 0.8);">Green</button>
+                <button class="color-btn" data-color="rgba(200, 50, 50, 0.8)" style="background: rgba(200, 50, 50, 0.8);">Red</button>
+                <button class="color-btn" data-color="rgba(150, 50, 200, 0.8)" style="background: rgba(150, 50, 200, 0.8);">Purple</button>
+            </div>
+        </div>
+    </div>
+    
+    <div class="setting-group">
+        <label>Window Opacity:</label>
+        <div class="range-group">
+            <input type="range" id="opacity-slider" min="0.3" max="1" step="0.1" value="0.9">
+            <span class="range-value" id="opacity-value">90%</span>
+        </div>
+    </div>
+    
+    <div class="button-group">
+        <button class="close-btn" id="close-btn">Apply & Close</button>
+        <button class="exit-btn" id="exit-btn">Exit Application</button>
+    </div>
+    
+    <script src="settings.js"></script>
+</body>
+</html>
