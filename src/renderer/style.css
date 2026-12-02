@@ -110,7 +110,6 @@ button, input {
     height: var(--base-height);
     display: grid;
     place-items: center;
-    padding-bottom: var(--toggle-space);
     background: var(--bg-color);
     cursor: pointer;
     transition: background-color 160ms ease;
@@ -174,6 +173,7 @@ button, input {
 #timer-display {
     --auto-size: calc((100vw + var(--base-height)) * .2);
     --fit-width: calc((100vw - 12px) / var(--digit-columns, 2.19));
+    /* Keep clearance for the drawer control without offsetting the number. */
     --fit-height: calc(var(--base-height) - var(--toggle-space) - 16px);
     font-family: var(--number-font);
     font-size: min(var(--font-size, var(--auto-size)), var(--fit-width), var(--fit-height));
@@ -203,6 +203,15 @@ button, input {
     background: transparent;
     color: var(--timer-text);
     cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 140ms ease;
+}
+
+#app-container:hover .task-toggle,
+.task-toggle:focus-visible {
+    opacity: 1;
+    pointer-events: auto;
 }
 
 .task-toggle:hover {
@@ -409,7 +418,7 @@ button, input {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    #timer-container, #timer-container::after, #timer-display, .task-bar, .task-bar.expanded, .toggle-arrow {
+    #timer-container, #timer-container::after, #timer-display, .task-bar, .task-bar.expanded, .task-toggle, .toggle-arrow {
         transition: none;
         animation: none;
     }

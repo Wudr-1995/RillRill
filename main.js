@@ -123,7 +123,8 @@ function createSettingsWindow() {
 }
 
 app.whenReady().then(() => {
-  if (app.dock) app.dock.setIcon(iconPath);
+  // Also hide the Dock icon when running the source with Electron.
+  if (app.dock) app.dock.hide();
   createMainWindow();
   
   Menu.setApplicationMenu(null);

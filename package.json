@@ -8,7 +8,7 @@
     "dev": "electron . --dev",
     "build": "electron-builder",
     "build:mac": "electron-builder --mac --arm64",
-    "build:mac-dmg": "electron-builder --mac --arm64 --target dmg",
+    "build:mac-dmg": "electron-builder --mac dmg --arm64",
     "dist": "electron-builder --publish=never"
   },
   "keywords": [
@@ -38,6 +38,9 @@
     "mac": {
       "icon": "src/assets/icon.icns",
       "category": "public.app-category.utilities",
+      "extendInfo": {
+        "LSUIElement": true
+      },
       "target": [
         {
           "target": "dmg",
