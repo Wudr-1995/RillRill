@@ -1,0 +1,84 @@
+[data-surface-material="paper"] {
+    --bg-color: #928a7a;
+    --timer-text: #251c13;
+    --task-bg-color: #8f8777;
+    --task-border-color: #251c1326;
+    --task-hover-color: #fff4dc2b;
+    --task-selected-color: #fff4dc40;
+    --timer-running-rim: #234f34;
+    --timer-paused-rim: #7f4817;
+    color-scheme: light;
+}
+
+[data-surface-material="metal"] {
+    --bg-color: #2b3138;
+    --timer-text: #dce3e9;
+    --task-bg-color: #262b31;
+    --task-border-color: #dce8f033;
+    --task-hover-color: #dce8f014;
+    --task-selected-color: #17100c30;
+    --timer-running-rim: #a5d4ac;
+    --timer-paused-rim: #edc583;
+    color-scheme: dark;
+}
+
+.surface-texture {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+/* Blend the lettering with the same texture and light as the surface. */
+[data-surface-material="paper"] .surface-text {
+    color: #3a3027;
+    mix-blend-mode: multiply;
+}
+
+[data-surface-material="paper"] .surface-number {
+    text-shadow: .15px .22px .48px #68492f7a;
+}
+
+[data-surface-material="paper"] .task-bar .surface-text {
+    color: #2b241d;
+}
+
+[data-surface-material="metal"] .surface-text {
+    color: #c1ced9;
+    mix-blend-mode: screen;
+}
+
+[data-surface-material="metal"] .surface-number {
+    text-shadow: 0 .60px .25px #a3c7dd55;
+}
+
+[data-surface-material="metal"] .task-bar .surface-text {
+    color: #cad1d9;
+}
+
+:is([data-surface-material="paper"], [data-surface-material="metal"]) .task-time {
+    opacity: 1;
+}
+
+[data-surface-active] #timer-container.finished-blinking::after {
+    animation: flash-finish-rim 560ms ease-in-out infinite;
+}
+
+[data-surface-active] #timer-container.finished-static::after {
+    box-shadow: inset 0 0 0 1px var(--rim-color), inset 0 0 16px #f27c7b55;
+}
+
+@keyframes flash-finish-rim {
+    50% {
+        box-shadow: inset 0 0 0 2px var(--rim-color), inset 0 0 18px #f27c7b80;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    [data-surface-active] #timer-container.finished-blinking::after {
+        animation: none;
+    }
+}

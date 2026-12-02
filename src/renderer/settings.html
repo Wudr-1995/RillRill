@@ -1,311 +1,165 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Timer Settings</title>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-        
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            background: #2a2a2a;
-            color: #ffffff;
-            padding: 20px;
-            user-select: none;
-        }
-        
-        h2 {
-            margin-bottom: 20px;
-            font-size: 18px;
-            color: #ffffff;
-        }
-        
-        .setting-group {
-            margin-bottom: 15px;
-        }
-        
-        label {
-            display: block;
-            margin-bottom: 5px;
-            font-size: 12px;
-            color: #cccccc;
-        }
-        
-        input[type="number"], input[type="range"] {
-            width: 100%;
-            padding: 8px;
-            border: 1px solid #555;
-            border-radius: 4px;
-            background: #3a3a3a;
-            color: #ffffff;
-            font-size: 14px;
-        }
-        
-        input[type="number"]:focus, input[type="range"]:focus {
-            outline: none;
-            border-color: #0066cc;
-        }
-        
-        .time-input-group {
-            display: flex;
-            gap: 10px;
-            align-items: center;
-        }
-        
-        .time-input {
-            flex: 1;
-        }
-        
-        .preset-buttons {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 8px;
-            margin-top: 10px;
-        }
-        
-        .preset-btn {
-            padding: 8px 12px;
-            border: 1px solid #555;
-            border-radius: 4px;
-            background: #3a3a3a;
-            color: #ffffff;
-            cursor: pointer;
-            font-size: 12px;
-            transition: all 0.2s ease;
-        }
-        
-        .preset-btn:hover {
-            background: #4a4a4a;
-            border-color: #666;
-        }
-        
-        .preset-btn:active {
-            transform: scale(0.95);
-        }
-        
-        input[type="checkbox"] {
-            margin-right: 8px;
-        }
-        
-        .checkbox-group {
-            display: flex;
-            align-items: center;
-            margin-bottom: 10px;
-        }
-        
-        .range-group {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
-        
-        .range-value {
-            min-width: 40px;
-            font-size: 12px;
-            color: #cccccc;
-        }
-        
-        .size-controls {
-            margin-top: 5px;
-        }
-        
-        .size-input-group {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            margin-bottom: 10px;
-        }
-        
-        .size-input-group input {
-            flex: 1;
-            max-width: 80px;
-        }
-        
-        .size-input-group span {
-            color: #cccccc;
-            font-size: 14px;
-        }
-        
-        .font-controls, .color-controls {
-            margin-top: 5px;
-        }
-        
-        .color-presets {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 6px;
-            margin-top: 8px;
-        }
-        
-        .color-btn {
-            padding: 8px 6px;
-            border: 2px solid transparent;
-            border-radius: 4px;
-            cursor: pointer;
-            font-size: 11px;
-            color: #ffffff;
-            text-align: center;
-            transition: all 0.2s ease;
-        }
-        
-        .color-btn:hover {
-            border-color: #666;
-            transform: scale(1.05);
-        }
-        
-        .color-btn.active {
-            border-color: #0066cc;
-            box-shadow: 0 0 8px rgba(0, 102, 204, 0.5);
-        }
-        
-        .color-btn:active {
-            transform: scale(0.95);
-        }
-        
-        .button-group {
-            display: flex;
-            gap: 10px;
-            margin-top: 20px;
-        }
-        
-        .close-btn, .exit-btn {
-            flex: 1;
-            padding: 10px;
-            border: none;
-            border-radius: 4px;
-            cursor: pointer;
-            font-size: 14px;
-            font-weight: 500;
-            transition: all 0.2s ease;
-        }
-        
-        .close-btn {
-            background: #0066cc;
-            color: white;
-        }
-        
-        .close-btn:hover {
-            background: #0052a3;
-        }
-        
-        .exit-btn {
-            background: #dc2626;
-            color: white;
-        }
-        
-        .exit-btn:hover {
-            background: #b91c1c;
-        }
-        
-        .close-btn:active, .exit-btn:active {
-            transform: scale(0.98);
-        }
-    </style>
+    <title>设置</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="materials/surface.css">
+    <link rel="stylesheet" href="settings.css">
 </head>
-<body>
-    <h2>Timer Settings</h2>
-    
-    <div class="setting-group">
-        <label>Default Timer (seconds):</label>
-        <div class="time-input-group">
-            <input type="number" id="timer-input" class="time-input" min="1" max="3600" value="300">
-        </div>
-        <div class="preset-buttons">
-            <button class="preset-btn" data-time="60">1 min</button>
-            <button class="preset-btn" data-time="300">5 min</button>
-            <button class="preset-btn" data-time="600">10 min</button>
-            <button class="preset-btn" data-time="1500">25 min</button>
-        </div>
-    </div>
-    
-    <div class="setting-group">
-        <label>Window Size:</label>
-        <div class="size-controls">
-            <div class="size-input-group">
-                <input type="number" id="width-input" min="80" max="400" value="120" placeholder="Width">
-                <span>×</span>
-                <input type="number" id="height-input" min="80" max="400" value="120" placeholder="Height">
+<body class="settings-window">
+    <main class="settings" aria-labelledby="settings-title">
+        <header class="settings-header">
+            <div class="settings-title-row">
+                <h1 id="settings-title">设置</h1>
+                <button id="dismiss-settings" class="dismiss-btn" type="button" title="取消并关闭" aria-label="取消并关闭设置">×</button>
             </div>
-            <div class="preset-buttons">
-                <button class="preset-btn" data-size="80,80">Small</button>
-                <button class="preset-btn" data-size="120,120">Default</button>
-                <button class="preset-btn" data-size="200,200">Large</button>
-                <button class="preset-btn" data-size="150,100">Wide</button>
+            <div class="settings-tabs" role="tablist" aria-label="设置分类">
+                <button type="button" id="tab-timing" role="tab" aria-selected="true" aria-controls="timing">计时</button>
+                <button type="button" id="tab-appearance" role="tab" aria-selected="false" aria-controls="appearance" tabindex="-1">外观</button>
+                <button type="button" id="tab-material" role="tab" aria-selected="false" aria-controls="material-options" tabindex="-1">材质</button>
+                <button type="button" id="tab-tasks" role="tab" aria-selected="false" aria-controls="task-options" tabindex="-1">任务</button>
             </div>
+        </header>
+
+        <div class="settings-body">
+            <section id="timing" role="tabpanel" aria-labelledby="tab-timing">
+                <div class="setting-row">
+                    <label for="timer-input">默认时长</label>
+                    <div class="input-pair">
+                        <input type="number" id="timer-input" min="1" max="86400" value="300" aria-describedby="duration-unit">
+                        <span id="duration-unit">秒</span>
+                    </div>
+                </div>
+                <div class="presets" role="group" aria-label="时长预设">
+                    <button type="button" class="preset-btn" data-time="60">1 分钟</button>
+                    <button type="button" class="preset-btn" data-time="300">5 分钟</button>
+                    <button type="button" class="preset-btn" data-time="600">10 分钟</button>
+                    <button type="button" class="preset-btn" data-time="1500">25 分钟</button>
+                </div>
+            </section>
+
+            <section id="appearance" role="tabpanel" aria-labelledby="tab-appearance" hidden>
+                <div class="setting-row">
+                    <span>窗口大小</span>
+                    <div class="input-pair">
+                        <input type="number" id="width-input" min="80" max="400" value="120" aria-label="窗口宽度">
+                        <span>×</span>
+                        <input type="number" id="height-input" min="80" max="400" value="120" aria-label="窗口高度">
+                    </div>
+                </div>
+                <div class="presets size-presets" role="group" aria-label="窗口大小预设">
+                    <button type="button" class="preset-btn" data-size="80,80">小</button>
+                    <button type="button" class="preset-btn" data-size="120,120">默认</button>
+                    <button type="button" class="preset-btn" data-size="200,200">大</button>
+                    <button type="button" class="preset-btn" data-size="150,100">宽</button>
+                </div>
+                <div class="setting-row">
+                    <span id="palette-label">磨砂颜色</span>
+                    <div class="palette" role="group" aria-labelledby="palette-label">
+                        <button type="button" class="color-btn" data-color="rgba(0, 0, 0, 0.8)" style="--swatch:var(--palette-dark)" aria-label="深色" title="深色"></button>
+                        <button type="button" class="color-btn" data-color="rgba(255, 255, 255, 0.9)" style="--swatch:var(--palette-light)" aria-label="浅色" title="浅色"></button>
+                        <button type="button" class="color-btn" data-color="rgba(0, 100, 200, 0.8)" style="--swatch:var(--palette-blue)" aria-label="蓝色" title="蓝色"></button>
+                        <button type="button" class="color-btn" data-color="rgba(0, 150, 100, 0.8)" style="--swatch:var(--palette-green)" aria-label="绿色" title="绿色"></button>
+                        <button type="button" class="color-btn" data-color="rgba(200, 50, 50, 0.8)" style="--swatch:var(--palette-red)" aria-label="红色" title="红色"></button>
+                        <button type="button" class="color-btn" data-color="rgba(150, 50, 200, 0.8)" style="--swatch:var(--palette-purple)" aria-label="紫色" title="紫色"></button>
+                    </div>
+                </div>
+                <div class="setting-row range-row">
+                    <label for="opacity-slider">透明度</label>
+                    <input type="range" id="opacity-slider" min="0.3" max="1" step="0.1" value="0.9">
+                    <output id="opacity-value" for="opacity-slider">90%</output>
+                </div>
+                <label class="setting-row switch-row">
+                    <span>字号自动调整</span>
+                    <input type="checkbox" role="switch" class="switch" id="auto-font-size" checked>
+                </label>
+                <div id="font-size-controls" hidden>
+                    <div class="setting-row range-row">
+                        <label for="font-size-slider">字号</label>
+                        <input type="range" id="font-size-slider" min="12" max="72" step="2" value="28" disabled>
+                        <output id="font-size-value" for="font-size-slider">28px</output>
+                    </div>
+                    <div class="presets font-presets" role="group" aria-label="字号预设">
+                        <button type="button" class="preset-btn" data-font-size="16">小</button>
+                        <button type="button" class="preset-btn" data-font-size="28">中</button>
+                        <button type="button" class="preset-btn" data-font-size="48">大</button>
+                        <button type="button" class="preset-btn" data-font-size="auto">自动</button>
+                    </div>
+                </div>
+                <label class="setting-row switch-row">
+                    <span>始终置顶</span>
+                    <input type="checkbox" role="switch" class="switch" id="always-on-top" checked>
+                </label>
+            </section>
+
+            <section id="material-options" role="tabpanel" aria-labelledby="tab-material" hidden>
+                <fieldset class="surface-group">
+                    <legend>材质</legend>
+                    <div class="material-picker">
+                        <div id="material-preview" class="material-preview" role="img" aria-label="材质预览">
+                            <canvas id="material-preview-texture" class="surface-texture" aria-hidden="true" hidden></canvas>
+                            <span class="surface-text surface-number" aria-hidden="true">300</span>
+                        </div>
+                        <div class="material-choices">
+                            <label class="surface-choice">
+                                <input type="radio" name="surface-material" value="matte" checked>
+                                <span class="material-swatch" data-finish="matte" aria-hidden="true"></span>
+                                <span>原版磨砂</span>
+                            </label>
+                            <label class="surface-choice">
+                                <input type="radio" name="surface-material" value="paper">
+                                <span class="material-swatch" data-finish="paper" aria-hidden="true"></span>
+                                <span>纤维纸</span>
+                            </label>
+                            <label class="surface-choice">
+                                <input type="radio" name="surface-material" value="metal">
+                                <span class="material-swatch" data-finish="metal" aria-hidden="true"></span>
+                                <span>拉丝金属</span>
+                            </label>
+                        </div>
+                    </div>
+                </fieldset>
+
+                <fieldset class="surface-group light-group">
+                    <legend>光照</legend>
+                    <div class="light-choices">
+                        <label class="surface-choice"><input type="radio" name="surface-light" value="ambient" checked><span>环境光</span></label>
+                        <label class="surface-choice"><input type="radio" name="surface-light" value="warm"><span>暖聚光</span></label>
+                        <label class="surface-choice"><input type="radio" name="surface-light" value="cool"><span>冷侧光</span></label>
+                    </div>
+                </fieldset>
+
+                <div class="setting-row range-row">
+                    <label for="surface-intensity">光照强度</label>
+                    <input type="range" id="surface-intensity" min="0" max="100" value="0">
+                    <output for="surface-intensity" id="surface-intensity-value">0%</output>
+                </div>
+                <div class="setting-row range-row">
+                    <label for="surface-position">光源位置</label>
+                    <input type="range" id="surface-position" min="0" max="100" value="50" disabled>
+                    <output for="surface-position" id="surface-position-value">—</output>
+                </div>
+            </section>
+
+            <section id="task-options" role="tabpanel" aria-labelledby="tab-tasks" hidden>
+                <label class="setting-row switch-row">
+                    <span>显示任务抽屉</span>
+                    <input type="checkbox" role="switch" class="switch" id="show-task-bar" checked>
+                </label>
+                <label class="setting-row switch-row">
+                    <span>启动时展开抽屉</span>
+                    <input type="checkbox" role="switch" class="switch" id="task-bar-expanded">
+                </label>
+            </section>
         </div>
-    </div>
-    
-    <div class="setting-group">
-        <div class="checkbox-group">
-            <input type="checkbox" id="always-on-top" checked>
-            <label for="always-on-top">Always on top</label>
-        </div>
-    </div>
-    
-    <div class="setting-group">
-        <label>Font Size:</label>
-        <div class="font-controls">
-            <div class="range-group">
-                <input type="range" id="font-size-slider" min="12" max="72" step="2" value="28" disabled>
-                <span class="range-value" id="font-size-value">Auto</span>
-            </div>
-            <div class="checkbox-group">
-                <input type="checkbox" id="auto-font-size" checked>
-                <label for="auto-font-size">Auto resize</label>
-            </div>
-            <div class="preset-buttons">
-                <button class="preset-btn" data-font-size="16">Small</button>
-                <button class="preset-btn" data-font-size="28">Medium</button>
-                <button class="preset-btn" data-font-size="48">Large</button>
-                <button class="preset-btn" data-font-size="auto">Auto</button>
-            </div>
-        </div>
-    </div>
-    
-    <div class="setting-group">
-        <label>Background Color:</label>
-        <div class="color-controls">
-            <div class="color-presets">
-                <button class="color-btn active" data-color="rgba(0, 0, 0, 0.8)" style="background: rgba(0, 0, 0, 0.8);">Dark</button>
-                <button class="color-btn" data-color="rgba(255, 255, 255, 0.9)" style="background: rgba(255, 255, 255, 0.9); color: #000;">Light</button>
-                <button class="color-btn" data-color="rgba(0, 100, 200, 0.8)" style="background: rgba(0, 100, 200, 0.8);">Blue</button>
-                <button class="color-btn" data-color="rgba(0, 150, 100, 0.8)" style="background: rgba(0, 150, 100, 0.8);">Green</button>
-                <button class="color-btn" data-color="rgba(200, 50, 50, 0.8)" style="background: rgba(200, 50, 50, 0.8);">Red</button>
-                <button class="color-btn" data-color="rgba(150, 50, 200, 0.8)" style="background: rgba(150, 50, 200, 0.8);">Purple</button>
-            </div>
-        </div>
-    </div>
-    
-    <div class="setting-group">
-        <label>Window Opacity:</label>
-        <div class="range-group">
-            <input type="range" id="opacity-slider" min="0.3" max="1" step="0.1" value="0.9">
-            <span class="range-value" id="opacity-value">90%</span>
-        </div>
-    </div>
-    
-    <div class="setting-group">
-        <label>任务管理:</label>
-        <div class="checkbox-group">
-            <input type="checkbox" id="show-task-bar" checked>
-            <label for="show-task-bar">显示任务栏</label>
-        </div>
-        <div class="checkbox-group">
-            <input type="checkbox" id="task-bar-expanded">
-            <label for="task-bar-expanded">默认展开任务栏</label>
-        </div>
-    </div>
-    
-    <div class="button-group">
-        <button class="close-btn" id="close-btn">Apply & Close</button>
-        <button class="exit-btn" id="exit-btn">Exit Application</button>
-    </div>
-    
+
+        <footer class="settings-footer">
+            <button type="button" class="exit-btn" id="exit-btn">退出应用</button>
+            <button type="button" class="close-btn" id="close-btn">应用并关闭</button>
+        </footer>
+    </main>
     <script src="settings.js"></script>
 </body>
 </html>

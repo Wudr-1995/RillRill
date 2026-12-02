@@ -6,29 +6,26 @@ A minimal floating desktop countdown timer that displays remaining time in secon
 ## UI Design
 
 ### Main Timer Window
-- **Size**: Small square (120x120 pixels)
-- **Position**: Floating on top of all windows
-- **Background**: Semi-transparent dark background with rounded corners
-- **Text**: Large, bold white digits showing seconds remaining
-- **Font**: Monospace font for consistent width (e.g., "Monaco", "Consolas")
-- **Border**: Subtle border or shadow for visibility
 
-### Visual States
-1. **Ready State**: Timer shows set time, gentle pulsing border
-2. **Running State**: Numbers counting down, green accent color
-3. **Paused State**: Static display, yellow accent color
-4. **Finished State**: Flashing red background or "00" display
+- The default timer area is 120 × 120 pixels. The surface is translucent with a 14px corner radius and an inset state outline.
+- Countdown digits and task times use the system monospace font with tabular numbers. Labels and settings use the system UI font.
+- Automatic type sizing fits the digits to the timer area. A manual size is also limited by the available width.
+- The running outline is green, the paused outline is amber, and the finished timer briefly flashes red before settling on a red state.
+- Matte uses the saved background palette. Fiber paper and brushed metal have independent surface colors and combine their lettering with the lit surface.
+- The timer and drawer use the same light position. The renderer caches the paper or metal texture and redraws it when its dimensions, material, or lighting change.
+
+### Task Drawer
+
+- The drawer is positioned below the fixed timer height. Its surface uses a darker shade of the active timer color.
+- On collapse, the drawer slides upward and fades out over 170ms. The native window shrinks after the transition. Reopening cancels the pending shrink.
+- Task rows update the selected task’s displayed time during the countdown. Time is saved when the countdown pauses or finishes, or when the active task changes.
 
 ### Settings Panel
-- **Trigger**: Right-click on main window
-- **Layout**: Compact popup window (300x200 pixels)
-- **Position**: Appears near cursor or centered on screen
-- **Contents**:
-  - Time input field (minutes and seconds)
-  - Preset buttons (1min, 5min, 10min, 25min)
-  - Always on top toggle
-  - Opacity slider
-  - Close button
+
+- Open settings by right-clicking the timer. The panel shares the timer’s rounded shapes, palette, and typography.
+- Settings are grouped into 计时 (duration and presets), 外观 (size, matte color, opacity, font size, always on top), 材质 (three materials, light preset, intensity, and source position), and 任务 (drawer visibility and startup state).
+- The material tab has a local preview. Saving applies the preferences to the timer. The first textured finish starts with a matching light; subsequent material and light choices are independent. The last position for each directional light is saved.
+- The native window adjusts to the active tab’s content. The close icon discards edits, and Apply & Close saves them.
 
 ## Interaction Design
 

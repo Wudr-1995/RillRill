@@ -1,17 +1,21 @@
 const { app, BrowserWindow, ipcMain, Menu, dialog } = require('electron');
 const path = require('path');
 
+const MIN_TIMER_SIZE = 80;
+const MAX_TIMER_SIZE = 400;
+
 let mainWindow;
 let settingsWindow;
+let setTimerWindowSize;
 
 function createMainWindow() {
   mainWindow = new BrowserWindow({
     width: 120,
     height: 120,
-    minWidth: 80,
-    minHeight: 80,
-    maxWidth: 400,
-    maxHeight: 400,
+    minWidth: MIN_TIMER_SIZE,
+    minHeight: MIN_TIMER_SIZE,
+    maxWidth: MAX_TIMER_SIZE,
+    maxHeight: MAX_TIMER_SIZE,
     frame: false,
     transparent: true,
     alwaysOnTop: true,
@@ -25,17 +29,57 @@ function createMainWindow() {
     }
   });
 
+  setTimerWindowSize = configureTimerWindowResize(mainWindow);
   mainWindow.loadFile('src/renderer/index.html');
   
   mainWindow.setIgnoreMouseEvents(false);
   
   mainWindow.on('closed', () => {
     mainWindow = null;
+    setTimerWindowSize = null;
   });
 
   if (process.argv.includes('--dev')) {
     mainWindow.webContents.openDevTools();
   }
+}
+
+function configureTimerWindowResize(window) {
+  let drawerHeight = 0;
+  let applyingLayout = false;
+  let [lastWidth, lastHeight] = window.getSize();
+
+  window.on('resize', () => {
+    if (applyingLayout) return;
+
+    const [width, height] = window.getSize();
+    if (width === lastWidth && height === lastHeight) return;
+
+    lastWidth = width;
+    lastHeight = height;
+    const baseHeight = height - drawerHeight;
+    window.webContents.send('timer-window-resized', width, baseHeight);
+    if (settingsWindow) {
+      settingsWindow.webContents.send('timer-window-resized', width, baseHeight);
+    }
+  });
+
+  return (width, baseHeight, nextDrawerHeight) => {
+    // Drawer toggles, the drawer grip and settings set an explicit layout.
+    // Only native window resizes outside that path update the saved base size.
+    applyingLayout = true;
+    try {
+      if (nextDrawerHeight !== drawerHeight) {
+        drawerHeight = nextDrawerHeight;
+        window.setMinimumSize(MIN_TIMER_SIZE, MIN_TIMER_SIZE + drawerHeight);
+        window.setMaximumSize(MAX_TIMER_SIZE, MAX_TIMER_SIZE + drawerHeight);
+      }
+      window.setSize(width, baseHeight + drawerHeight);
+      [lastWidth, lastHeight] = window.getSize();
+    } finally {
+      applyingLayout = false;
+    }
+  };
 }
 
 function createSettingsWindow() {
@@ -45,9 +89,11 @@ function createSettingsWindow() {
   }
 
   settingsWindow = new BrowserWindow({
-    width: 320,
-    height: 400,
-    frame: true,
+    width: 350,
+    height: 265,
+    frame: false,
+    transparent: true,
+    title: '设置',
     resizable: false,
     alwaysOnTop: true,
     parent: mainWindow,
@@ -95,6 +141,13 @@ ipcMain.on('close-settings', () => {
   }
 });
 
+ipcMain.on('set-settings-height', (event, height) => {
+  if (settingsWindow && event.sender === settingsWindow.webContents && Number.isFinite(height)) {
+    const [width] = settingsWindow.getContentSize();
+    settingsWindow.setContentSize(width, Math.max(220, Math.min(520, Math.ceil(height))));
+  }
+});
+
 ipcMain.on('set-always-on-top', (event, alwaysOnTop) => {
   if (mainWindow) {
     mainWindow.setAlwaysOnTop(alwaysOnTop);
@@ -113,9 +166,9 @@ ipcMain.on('update-timer-settings', (event, settings) => {
   }
 });
 
-ipcMain.on('set-window-size', (event, width, height) => {
-  if (mainWindow) {
-    mainWindow.setSize(width, height);
+ipcMain.on('set-window-size', (event, width, baseHeight, drawerHeight) => {
+  if (mainWindow && event.sender === mainWindow.webContents) {
+    setTimerWindowSize(width, baseHeight, drawerHeight);
   }
 });
 
@@ -137,6 +190,13 @@ ipcMain.handle('get-window-position', () => {
     return mainWindow.getPosition();
   }
   return [0, 0];
+});
+
+ipcMain.handle('get-window-size', () => {
+  if (mainWindow) {
+    return mainWindow.getSize();
+  }
+  return [120, 120];
 });
 
 ipcMain.on('quit-application', () => {

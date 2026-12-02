@@ -5,433 +5,416 @@
 }
 
 :root {
-    --font-size: clamp(16px, 8vw, 48px);
-    --bg-color: rgba(0, 0, 0, 0.8);
-    
-    /* New task-related colors */
-    --task-bg-color: var(--bg-color);
-    --task-border-color: rgba(255, 255, 255, 0.1);
-    --task-text-color: #ffffff;
-    --task-selected-color: #f97316;
-    --task-completed-color: #10b981;
-    --task-hover-color: rgba(255, 255, 255, 0.05);
+    --ui-font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    --number-font: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --surface-radius: 14px;
+    --accent: #ffb2af;
+    --ease-out: cubic-bezier(.2, .8, .2, 1);
+    --base-height: 120px;
+    --palette-dark: #303034;
+    --palette-light: #ece8e3;
+    --palette-blue: #2f5679;
+    --palette-green: #296653;
+    --palette-red: #8d3338;
+    --palette-purple: #653981;
+}
+
+:root, [data-timer-color] {
+    --bg-color: var(--custom-bg-color, color-mix(in srgb, var(--palette-dark) 90%, transparent));
+    --timer-text: #fff8f7;
+    --task-bg-color: color-mix(in srgb, var(--bg-color), #1f1d20 22%);
+    --task-border-color: color-mix(in srgb, var(--timer-text) 15%, transparent);
+    --task-hover-color: color-mix(in srgb, var(--timer-text) 7%, transparent);
+    --task-selected-color: color-mix(in srgb, var(--timer-text) 13%, transparent);
+    --timer-running-rim: #a5d4ac;
+    --timer-paused-rim: #edc583;
+    color-scheme: dark;
+}
+
+[data-timer-color="rgba(0, 0, 0, 0.8)"] {
+    --bg-color: color-mix(in srgb, var(--palette-dark) 90%, transparent);
+}
+
+[data-timer-color="rgba(255, 255, 255, 0.9)"] {
+    --bg-color: color-mix(in srgb, var(--palette-light) 95%, transparent);
+    --timer-text: #2b2529;
+    --task-bg-color: color-mix(in srgb, var(--bg-color), #1f1d20 8%);
+    --timer-running-rim: #30764a;
+    --timer-paused-rim: #946013;
+    color-scheme: light;
+}
+
+[data-timer-color="rgba(0, 100, 200, 0.8)"] {
+    --bg-color: color-mix(in srgb, var(--palette-blue) 90%, transparent);
+}
+
+[data-timer-color="rgba(0, 150, 100, 0.8)"] {
+    --bg-color: color-mix(in srgb, var(--palette-green) 90%, transparent);
+}
+
+[data-timer-color="rgba(200, 50, 50, 0.8)"] {
+    --bg-color: color-mix(in srgb, var(--palette-red) 90%, transparent);
+}
+
+[data-timer-color="rgba(150, 50, 200, 0.8)"] {
+    --bg-color: color-mix(in srgb, var(--palette-purple) 90%, transparent);
 }
 
 html, body {
-    width: 100vw;
-    height: 100vh;
+    width: 100%;
+    height: 100%;
     overflow: hidden;
     background: transparent;
-    font-family: 'Monaco', 'Consolas', 'Courier New', monospace;
+    font-family: var(--ui-font);
     user-select: none;
     -webkit-user-select: none;
-    margin: 0;
-    padding: 0;
+}
+
+button, input {
+    font: inherit;
+    color: inherit;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+#app-container {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+}
+
+/* Both surfaces use the fixed timer height as their shared edge. */
+#timer-section {
+    position: absolute;
+    inset: 0 0 auto;
+    height: var(--base-height);
+    z-index: 2;
+}
+
+#timer-container,
+.task-bar {
+    isolation: isolate;
+    width: 100%;
+    overflow: hidden;
+    border-radius: var(--surface-radius);
+    color: var(--timer-text);
 }
 
 #timer-container {
-    width: 100%;
-    height: 100%;
-    min-width: 80px;
-    min-height: 80px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--bg-color);
-    border-radius: min(12px, 10%);
-    border: 2px solid rgba(255, 255, 255, 0.1);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    transition: all 0.3s ease;
+    --rim-color: color-mix(in srgb, var(--timer-text) 21%, transparent);
+    --toggle-space: 18px;
     position: relative;
+    height: var(--base-height);
+    display: grid;
+    place-items: center;
+    padding-bottom: var(--toggle-space);
+    background: var(--bg-color);
     cursor: pointer;
+    transition: background-color 160ms ease;
 }
 
-#timer-container:hover {
-    border-color: rgba(255, 255, 255, 0.3);
-    transform: scale(1.02);
+#timer-container::after,
+.task-bar::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    border-radius: inherit;
+    pointer-events: none;
 }
 
-#timer-container:active {
-    transform: scale(0.95);
+#timer-container::after {
+    box-shadow: inset 0 0 0 1px var(--rim-color);
+    transition: box-shadow 160ms ease;
 }
 
-#timer-container.ready {
-    border-color: rgba(100, 200, 255, 0.5);
-    animation: gentle-pulse 2s ease-in-out infinite;
+.task-bar::after {
+    box-shadow: inset 0 0 0 1px var(--task-border-color);
+}
+
+#timer-container:has(+ .task-toggle.hidden) {
+    --toggle-space: 0px;
+}
+
+#timer-container:hover,
+#timer-container.dragging {
+    --rim-color: color-mix(in srgb, var(--timer-text) 42%, transparent);
 }
 
 #timer-container.running {
-    border-color: rgba(0, 255, 100, 0.7);
+    --rim-color: var(--timer-running-rim);
 }
 
 #timer-container.paused {
-    border-color: rgba(255, 200, 0, 0.7);
+    --rim-color: var(--timer-paused-rim);
+}
+
+#timer-container.finished-blinking,
+#timer-container.finished-static {
+    --rim-color: #f27c7b;
 }
 
 #timer-container.finished-blinking {
-    border-color: rgba(255, 50, 50, 0.9);
-    animation: flash 0.5s ease-in-out infinite;
+    animation: flash 560ms ease-in-out infinite;
 }
 
 #timer-container.finished-static {
-    border-color: rgba(255, 50, 50, 0.9);
-    background: rgba(255, 50, 50, 0.3) !important;
-    box-shadow: 0 0 20px rgba(255, 50, 50, 0.6);
-}
-
-#timer-display {
-    font-size: var(--font-size);
-    font-weight: bold;
-    color: #ffffff;
-    text-align: center;
-    text-shadow: 0 0 10px rgba(255, 255, 255, 0.3);
-    transition: all 0.2s ease;
-    pointer-events: none;
-    white-space: nowrap;
-}
-
-@keyframes gentle-pulse {
-    0%, 100% {
-        box-shadow: 0 0 20px rgba(100, 200, 255, 0.3);
-    }
-    50% {
-        box-shadow: 0 0 30px rgba(100, 200, 255, 0.6);
-    }
+    background: color-mix(in srgb, var(--bg-color), #b94548 40%);
 }
 
 @keyframes flash {
-    0%, 100% {
-        background: var(--bg-color);
-        box-shadow: 0 0 20px rgba(255, 50, 50, 0.5);
-    }
     50% {
-        background: rgba(255, 50, 50, 0.3);
-        box-shadow: 0 0 40px rgba(255, 50, 50, 0.8);
+        background: color-mix(in srgb, var(--bg-color), #d75255 50%);
     }
 }
 
-#timer-container.dragging {
-    transform: scale(1.05);
-    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.6);
-    border-color: rgba(255, 255, 255, 0.5);
+#timer-display {
+    --auto-size: calc((100vw + var(--base-height)) * .2);
+    --fit-width: calc((100vw - 12px) / var(--digit-columns, 2.19));
+    --fit-height: calc(var(--base-height) - var(--toggle-space) - 16px);
+    font-family: var(--number-font);
+    font-size: min(var(--font-size, var(--auto-size)), var(--fit-width), var(--fit-height));
+    font-weight: 680;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    pointer-events: none;
+    white-space: nowrap;
+    transition: opacity 120ms ease;
 }
 
-#timer-container.dragging:hover {
-    transform: scale(1.05);
+#timer-container:active #timer-display {
+    opacity: .78;
 }
 
-/* Task List Styles */
-#app-container {
-    width: 100%;
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: flex-start;
-    padding: 0;
-    margin: 0;
-}
-
-/* Task toggle button */
 .task-toggle {
-    width: 100%;
-    height: 30px;
-    margin-top: 8px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--task-bg-color);
-    border-radius: min(8px, 10%);
-    border: 1px solid var(--task-border-color);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    position: absolute;
+    bottom: 2px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 24px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--timer-text);
     cursor: pointer;
-    transition: all 0.2s ease;
-    user-select: none;
-    z-index: 10;
-    pointer-events: auto;
 }
 
 .task-toggle:hover {
-    border-color: rgba(255, 255, 255, 0.3);
-    background: rgba(255, 255, 255, 0.05);
+    background: var(--task-hover-color);
+}
+
+.task-toggle.hidden,
+.task-bar.hidden {
+    display: none;
 }
 
 .toggle-arrow {
-    font-size: 14px;
-    color: var(--task-text-color);
-    transition: transform 0.3s ease;
+    width: 8px;
+    height: 8px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    opacity: .85;
+    transform: translateY(-2px) rotate(45deg);
+    transition: transform 200ms var(--ease-out);
 }
 
-.task-toggle.expanded .toggle-arrow {
-    transform: rotate(180deg);
+.task-toggle[aria-expanded="true"] .toggle-arrow {
+    transform: translateY(2px) rotate(225deg);
 }
 
-/* Task bar container */
+.task-toggle:focus-visible,
+.task-bar :is(button, input):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+}
+
 .task-bar {
-    width: 100%;
-    margin-top: 4px;
+    position: absolute;
+    top: var(--base-height);
+    left: 0;
+    display: flex;
+    flex-direction: column;
     background: var(--task-bg-color);
-    border-radius: min(12px, 10%);
-    border: 2px solid var(--task-border-color);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    transition: max-height 0.3s ease-in-out, opacity 0.2s ease;
-    overflow: hidden;
-    z-index: 5;
-    pointer-events: auto;
-}
-
-.task-bar.collapsed {
-    max-height: 0;
+    transform: translateY(-16px);
     opacity: 0;
-    border-width: 0;
-    margin-top: 0;
-    pointer-events: none;
+    transition: transform 170ms cubic-bezier(.4, 0, 1, 1), opacity 170ms ease;
 }
 
 .task-bar.expanded {
-    min-height: 120px;
-    max-height: 300px;
+    transform: translateY(0);
     opacity: 1;
+    transition: transform 250ms var(--ease-out), opacity 230ms var(--ease-out);
 }
 
-/* Task header */
 .task-header {
     display: flex;
+    flex-shrink: 0;
     justify-content: space-between;
     align-items: center;
-    padding: 12px 16px 8px 16px;
+    gap: 3px;
+    padding: 6px clamp(5px, 6vw, 10px);
     border-bottom: 1px solid var(--task-border-color);
 }
 
 .current-task-label {
     font-size: 12px;
-    color: rgba(255, 255, 255, 0.7);
-    font-weight: 500;
+    font-weight: 650;
+    white-space: nowrap;
+}
+
+.add-task-btn,
+.confirm-add-task,
+.cancel-add-task {
+    width: 24px;
+    height: 24px;
+    flex: 0 0 24px;
+    border: 1px solid var(--task-border-color);
+    border-radius: 7px;
+    background: var(--task-hover-color);
+    cursor: pointer;
+    transition: background-color 140ms ease;
 }
 
 .add-task-btn {
-    width: 24px;
-    height: 24px;
-    border: 1px solid var(--task-border-color);
-    border-radius: 6px;
-    background: rgba(255, 255, 255, 0.1);
-    color: var(--task-text-color);
-    font-size: 16px;
-    font-weight: bold;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: all 0.2s ease;
+    font-size: 17px;
+    line-height: 1;
 }
 
-.add-task-btn:hover {
+.task-bar button:hover {
     background: var(--task-selected-color);
-    border-color: var(--task-selected-color);
-    transform: scale(1.1);
 }
 
-/* Task list */
 .task-list {
-    min-height: 60px;
-    max-height: 200px;
-    overflow-y: auto;
-    padding: 4px;
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 4px 4px 0;
 }
 
 .task-list::-webkit-scrollbar {
     width: 4px;
 }
 
-.task-list::-webkit-scrollbar-track {
-    background: rgba(255, 255, 255, 0.1);
-    border-radius: 2px;
-}
-
 .task-list::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.3);
+    background: var(--task-selected-color);
     border-radius: 2px;
 }
 
-.task-list::-webkit-scrollbar-thumb:hover {
-    background: rgba(255, 255, 255, 0.5);
-}
-
-/* Task items */
 .task-item {
     display: flex;
     align-items: center;
-    padding: 8px 12px;
-    margin: 2px 0;
+    gap: 4px;
+    min-height: 24px;
+    padding: 2px 4px;
     border-radius: 6px;
     cursor: pointer;
-    transition: all 0.2s ease;
-    position: relative;
-    min-height: 32px;
 }
 
 .task-item:hover {
-    background-color: var(--task-hover-color);
-    transform: scale(1.01);
+    background: var(--task-hover-color);
 }
 
 .task-item.selected {
-    background-color: rgba(249, 115, 22, 0.1);
-    border-left: 3px solid var(--task-selected-color);
-    padding-left: 9px;
+    background: var(--task-selected-color);
 }
 
 .task-item.completed {
-    opacity: 0.6;
+    opacity: .65;
 }
 
 .task-checkbox {
-    width: 16px;
-    height: 16px;
-    margin-right: 8px;
+    width: 12px;
+    height: 12px;
+    flex: 0 0 12px;
+    accent-color: var(--accent);
     cursor: pointer;
-    accent-color: var(--task-completed-color);
 }
 
 .task-name {
     flex: 1;
-    font-size: 13px;
-    color: var(--task-text-color);
-    font-weight: 400;
+    min-width: 0;
     overflow: hidden;
+    font-size: 11px;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
 .task-name.completed {
     text-decoration: line-through;
-    color: rgba(255, 255, 255, 0.5);
 }
 
 .task-time {
+    flex-shrink: 0;
+    font-family: var(--number-font);
     font-size: 11px;
-    color: rgba(255, 255, 255, 0.7);
-    margin-left: 8px;
-    font-family: 'Monaco', 'Consolas', 'Courier New', monospace;
-    min-width: 40px;
-    text-align: right;
+    font-variant-numeric: tabular-nums;
+    opacity: .86;
 }
 
-.current-indicator {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--task-selected-color);
-    margin-left: 6px;
-    animation: pulse 2s ease-in-out infinite;
-}
-
-@keyframes pulse {
-    0%, 100% {
-        opacity: 1;
-        transform: scale(1);
-    }
-    50% {
-        opacity: 0.6;
-        transform: scale(1.2);
-    }
-}
-
-/* Add task input container */
 .add-task-input-container {
     display: flex;
+    flex-shrink: 0;
     align-items: center;
-    padding: 8px 12px;
-    gap: 6px;
+    gap: 3px;
+    padding: 3px 5px;
 }
 
 .add-task-input {
     flex: 1;
-    padding: 6px 8px;
-    font-size: 13px;
-    background: rgba(255, 255, 255, 0.1);
+    min-width: 0;
+    height: 24px;
+    padding: 0 4px;
     border: 1px solid var(--task-border-color);
-    border-radius: 4px;
-    color: var(--task-text-color);
-    outline: none;
-}
-
-.add-task-input:focus {
-    border-color: var(--task-selected-color);
-    background: rgba(255, 255, 255, 0.15);
+    border-radius: 6px;
+    background: var(--task-hover-color);
+    font-size: 11px;
+    user-select: text;
 }
 
 .add-task-input::placeholder {
-    color: rgba(255, 255, 255, 0.5);
+    color: currentColor;
+    opacity: .65;
 }
 
 .confirm-add-task,
 .cancel-add-task {
-    width: 24px;
-    height: 24px;
-    border: 1px solid var(--task-border-color);
-    border-radius: 4px;
-    background: rgba(255, 255, 255, 0.1);
-    color: var(--task-text-color);
     font-size: 12px;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: all 0.2s ease;
 }
 
-.confirm-add-task:hover {
-    background: var(--task-completed-color);
-    border-color: var(--task-completed-color);
-}
-
-.cancel-add-task:hover {
-    background: #ef4444;
-    border-color: #ef4444;
-}
-
-/* Context menu styles removed - right-click now directly triggers delete confirmation */
-
-/* Custom confirmation dialog styles removed - now using native Electron dialog */
-
-/* Task bar resize handle */
 .task-bar-resize-handle {
-    position: absolute;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    height: 8px;
+    position: relative;
+    display: grid;
+    flex: 0 0 12px;
+    place-items: center;
     cursor: ns-resize;
-    background: transparent;
-    border-bottom: 2px solid transparent;
-    transition: border-color 0.2s ease;
-}
-
-.task-bar-resize-handle:hover {
-    border-bottom-color: var(--task-selected-color);
 }
 
 .task-bar-resize-handle::after {
     content: '';
-    position: absolute;
-    bottom: 1px;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 20px;
+    width: 25px;
     height: 2px;
-    background: rgba(255, 255, 255, 0.3);
-    border-radius: 1px;
-    transition: background-color 0.2s ease;
+    border-radius: 2px;
+    background: currentColor;
+    opacity: .48;
 }
 
-.task-bar-resize-handle:hover::after {
-    background: var(--task-selected-color);
+.task-bar-resize-handle:hover {
+    background: var(--task-hover-color);
 }
 
-.task-bar {
-    position: relative;
+@media (prefers-reduced-motion: reduce) {
+    #timer-container, #timer-container::after, #timer-display, .task-bar, .task-bar.expanded, .toggle-arrow {
+        transition: none;
+        animation: none;
+    }
+
+    #timer-container.finished-blinking {
+        animation: none;
+    }
 }

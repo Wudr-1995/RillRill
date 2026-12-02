@@ -1,4 +1,5 @@
 const { ipcRenderer } = require('electron');
+const { SurfaceAppearance, applySurfaceColor } = require('./materials/renderer');
 
 // Task class for individual tasks
 class Task {
@@ -10,14 +11,10 @@ class Task {
         this.createdAt = new Date().toISOString();
     }
     
-    addTime(seconds) {
-        this.totalTime += seconds;
-    }
-    
-    getFormattedTime() {
-        const hours = Math.floor(this.totalTime / 3600);
-        const minutes = Math.floor((this.totalTime % 3600) / 60);
-        const seconds = this.totalTime % 60;
+    static formatTime(totalTime) {
+        const hours = Math.floor(totalTime / 3600);
+        const minutes = Math.floor((totalTime % 3600) / 60);
+        const seconds = totalTime % 60;
         
         if (hours > 0) {
             return `${hours}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
@@ -31,9 +28,11 @@ class TaskManager {
     constructor() {
         this.tasks = [];
         this.currentTaskId = null;
+        this.trackingStartedAt = null;
+        this.drawerClosing = null;
         this.isVisible = true;
         this.isExpanded = false;
-        this.customHeight = 120; // Default height
+        this.customHeight = 90; // Default height
         this.loadData();
         this.initializeUI();
     }
@@ -66,7 +65,7 @@ class TaskManager {
                     this.currentTaskId = taskData.currentTaskId || null;
                     this.isVisible = taskData.isVisible !== undefined ? taskData.isVisible : true;
                     this.isExpanded = taskData.isExpanded !== undefined ? taskData.isExpanded : false;
-                    this.customHeight = taskData.customHeight || 120;
+                    this.customHeight = taskData.customHeight || 90;
                 } else {
                     this.recoverFromCorruption();
                 }
@@ -102,7 +101,7 @@ class TaskManager {
         this.currentTaskId = null;
         this.isVisible = true;
         this.isExpanded = false;
-        this.customHeight = 120;
+        this.customHeight = 90;
         this.saveData();
     }
     
@@ -118,7 +117,12 @@ class TaskManager {
     }
     
     selectTask(taskId) {
-        if (this.tasks.find(task => task.id === taskId)) {
+        if (this.tasks.find(task => task.id === taskId && !task.completed)) {
+            if (this.currentTaskId !== taskId && this.trackingStartedAt !== null) {
+                const now = performance.now();
+                this.settleCurrentTaskTime(now);
+                this.trackingStartedAt = now;
+            }
             this.currentTaskId = taskId;
             this.saveData();
             this.renderTasks();
@@ -130,11 +134,11 @@ class TaskManager {
     toggleTaskCompletion(taskId) {
         const task = this.tasks.find(task => task.id === taskId);
         if (task) {
-            task.completed = !task.completed;
-            // If completing the current task, unselect it
-            if (task.completed && this.currentTaskId === taskId) {
+            if (!task.completed && this.currentTaskId === taskId) {
+                this.settleCurrentTaskTime();
                 this.currentTaskId = null;
             }
+            task.completed = !task.completed;
             this.saveData();
             this.renderTasks();
             return true;
@@ -157,17 +161,42 @@ class TaskManager {
         return false;
     }
     
-    addTimeToCurrentTask(seconds) {
-        if (this.currentTaskId) {
-            const task = this.tasks.find(task => task.id === this.currentTaskId);
-            if (task && !task.completed) {
-                task.addTime(seconds);
-                this.saveData();
-                this.renderTasks();
-                return true;
-            }
+    startTrackingTime() {
+        this.trackingStartedAt = performance.now();
+    }
+
+    stopTrackingTime(saveElapsed = true) {
+        if (saveElapsed && this.settleCurrentTaskTime()) {
+            this.saveData();
         }
-        return false;
+        this.trackingStartedAt = null;
+        this.updateCurrentTaskTime();
+    }
+
+    getElapsedTaskTime(now = performance.now()) {
+        return this.trackingStartedAt === null ? 0 : Math.floor((now - this.trackingStartedAt) / 1000);
+    }
+
+    settleCurrentTaskTime(now) {
+        const task = this.getCurrentTask();
+        const elapsed = this.getElapsedTaskTime(now);
+        if (!task || task.completed || elapsed === 0) return false;
+
+        task.totalTime += elapsed;
+        return true;
+    }
+
+    getFormattedTaskTime(task) {
+        const elapsed = task.id === this.currentTaskId && !task.completed ? this.getElapsedTaskTime() : 0;
+        return Task.formatTime(task.totalTime + elapsed);
+    }
+
+    updateCurrentTaskTime() {
+        const task = this.getCurrentTask();
+        const time = this.taskList?.querySelector('.task-item.selected .task-time');
+        if (task && time) {
+            time.textContent = this.getFormattedTaskTime(task);
+        }
     }
     
     getCurrentTask() {
@@ -185,17 +214,17 @@ class TaskManager {
         this.confirmAddBtn = document.querySelector('.confirm-add-task');
         this.cancelAddBtn = document.querySelector('.cancel-add-task');
         this.resizeHandle = document.querySelector('.task-bar-resize-handle');
-        
         this.setupEventListeners();
+        this.updateTaskBarHeight();
         this.updateVisibility();
         this.renderTasks();
-        // Initial window size update with a small delay to ensure UI is ready
-        setTimeout(() => {
-            this.updateWindowSize();
-        }, 100);
     }
     
     setupEventListeners() {
+        ipcRenderer.on('timer-window-resized', (_event, width, baseHeight) => {
+            this.saveResizedWindowSize(width, baseHeight);
+        });
+
         // Toggle button click
         if (this.taskToggle) {
             this.taskToggle.addEventListener('click', () => {
@@ -250,15 +279,15 @@ class TaskManager {
         
         this.resizeHandle.addEventListener('mousedown', (e) => {
             isResizing = true;
-            startY = e.clientY;
+            startY = e.screenY;
             startHeight = this.customHeight;
             e.preventDefault();
             
             const handleMouseMove = (e) => {
                 if (!isResizing) return;
                 
-                const deltaY = e.clientY - startY;
-                const newHeight = Math.max(120, Math.min(300, startHeight + deltaY));
+                const deltaY = e.screenY - startY;
+                const newHeight = Math.max(90, Math.min(300, startHeight + deltaY));
                 
                 this.customHeight = newHeight;
                 this.updateTaskBarHeight();
@@ -278,85 +307,91 @@ class TaskManager {
     }
     
     updateTaskBarHeight() {
-        if (this.taskBar && this.isExpanded) {
-            this.taskBar.style.minHeight = `${this.customHeight}px`;
-            this.taskBar.style.maxHeight = `${this.customHeight}px`;
-        }
+        this.taskBar.style.height = `${this.customHeight}px`;
     }
-    
+
     toggleExpanded() {
         this.isExpanded = !this.isExpanded;
         this.saveData();
+        this.updateExpansion(true);
+    }
+
+    updateVisibility() {
+        this.taskToggle.classList.toggle('hidden', !this.isVisible);
+        this.taskBar.classList.toggle('hidden', !this.isVisible);
         this.updateExpansion();
+    }
+
+    updateExpansion(animate = false) {
+        const expanded = this.isExpanded && this.isVisible;
+        const wasExpanded = this.taskBar.classList.contains('expanded');
+        this.drawerClosing = null;
+        if (!expanded && this.taskBar.contains(document.activeElement) && this.isVisible) {
+            this.taskToggle.focus();
+        }
+        this.taskToggle.setAttribute('aria-expanded', String(expanded));
+        this.taskToggle.setAttribute('aria-label', expanded ? '收起任务抽屉' : '展开任务抽屉');
+        this.taskBar.inert = !expanded;
+        this.taskBar.classList.toggle('expanded', expanded);
+
+        if (animate && wasExpanded && !expanded) {
+            const transitions = this.taskBar.getAnimations();
+            if (transitions.length > 0) {
+                // Keep the native window tall until the drawer has slid away.
+                const closing = Promise.allSettled(transitions.map(transition => transition.finished));
+                this.drawerClosing = closing;
+                closing.then(() => {
+                    if (this.drawerClosing === closing) {
+                        this.drawerClosing = null;
+                        this.updateWindowSize();
+                    }
+                });
+                return;
+            }
+        }
+
         this.updateWindowSize();
     }
-    
-    updateVisibility() {
-        if (this.taskToggle && this.taskBar) {
-            if (this.isVisible) {
-                this.taskToggle.style.display = 'flex';
-                this.taskBar.style.display = 'block';
-                this.updateExpansion();
-            } else {
-                this.taskToggle.style.display = 'none';
-                this.taskBar.style.display = 'none';
-            }
-        }
-    }
-    
-    updateExpansion() {
-        if (this.taskToggle && this.taskBar) {
-            if (this.isExpanded) {
-                this.taskToggle.classList.add('expanded');
-                this.taskBar.classList.remove('collapsed');
-                this.taskBar.classList.add('expanded');
-                this.updateTaskBarHeight();
-            } else {
-                this.taskToggle.classList.remove('expanded');
-                this.taskBar.classList.remove('expanded');
-                this.taskBar.classList.add('collapsed');
-                // Clear custom height when collapsed
-                this.taskBar.style.minHeight = '';
-                this.taskBar.style.maxHeight = '';
-            }
-        }
-    }
-    
+
     setVisibility(visible) {
+        if (this.isVisible === visible) return;
+
         this.isVisible = visible;
         this.saveData();
         this.updateVisibility();
-        this.updateWindowSize();
     }
-    
+
     updateWindowSize() {
-        // Calculate required height based on task bar state
-        const baseHeight = 120; // Timer container height
-        let additionalHeight = 0;
-        
-        if (this.isVisible) {
-            additionalHeight += 30; // Toggle button height
-            
-            if (this.isExpanded) {
-                additionalHeight += this.customHeight; // Use custom height
-            }
-        }
-        
-        const totalHeight = baseHeight + additionalHeight;
-        
-        // Get current window width or use default
-        const currentWidth = 120; // Default width, could be retrieved from settings
-        
-        // Send resize request to main process
-        if (typeof ipcRenderer !== 'undefined') {
-            ipcRenderer.send('set-window-size', currentWidth, totalHeight);
+        try {
+            const settings = JSON.parse(localStorage.getItem('timerSettings')) || {};
+            const baseWidth = settings.windowWidth || 120;
+            const baseHeight = settings.windowHeight || 120;
+            const drawerVisible = this.isVisible && (this.isExpanded || this.drawerClosing);
+            const drawerHeight = drawerVisible ? this.customHeight : 0;
+
+            document.documentElement.style.setProperty('--base-height', `${baseHeight}px`);
+            ipcRenderer.send('set-window-size', baseWidth, baseHeight, drawerHeight);
+        } catch (error) {
+            console.error('Failed to update window size:', error);
         }
     }
-    
+
+    saveResizedWindowSize(width, baseHeight) {
+        document.documentElement.style.setProperty('--base-height', `${baseHeight}px`);
+        try {
+            const settings = JSON.parse(localStorage.getItem('timerSettings')) || {};
+            settings.windowWidth = width;
+            settings.windowHeight = baseHeight;
+            localStorage.setItem('timerSettings', JSON.stringify(settings));
+        } catch (error) {
+            console.error('Failed to save resized window dimensions:', error);
+        }
+    }
+
     showAddTaskInput() {
         if (this.addTaskBtn && this.addTaskInputContainer && this.addTaskInput) {
-            this.addTaskBtn.style.display = 'none';
-            this.addTaskInputContainer.style.display = 'flex';
+            this.addTaskBtn.hidden = true;
+            this.addTaskInputContainer.hidden = false;
             this.addTaskInput.value = '';
             this.addTaskInput.focus();
         }
@@ -364,11 +399,8 @@ class TaskManager {
     
     hideAddTaskInput() {
         if (this.addTaskBtn && this.addTaskInputContainer) {
-            this.addTaskInputContainer.style.display = 'none';
-            this.addTaskBtn.style.display = 'flex';
-            // Force visibility to ensure button appears
-            this.addTaskBtn.style.visibility = 'visible';
-            this.addTaskBtn.style.opacity = '1';
+            this.addTaskInputContainer.hidden = true;
+            this.addTaskBtn.hidden = false;
         }
     }
     
@@ -413,13 +445,17 @@ class TaskManager {
         
         taskElement.innerHTML = `
             <input type="checkbox" class="task-checkbox" ${task.completed ? 'checked' : ''}>
-            <span class="task-name ${task.completed ? 'completed' : ''}">${task.name}</span>
-            <span class="task-time">${task.getFormattedTime()}</span>
-            ${this.currentTaskId === task.id ? '<span class="current-indicator">●</span>' : ''}
+            <span class="task-name surface-text ${task.completed ? 'completed' : ''}"></span>
+            <span class="task-time surface-text">${this.getFormattedTaskTime(task)}</span>
         `;
         
+        const taskName = taskElement.querySelector('.task-name');
+        taskName.textContent = task.name;
+        taskName.title = task.name;
+
         // Add event listeners
         const checkbox = taskElement.querySelector('.task-checkbox');
+        checkbox.setAttribute('aria-label', `完成任务 ${task.name}`);
         checkbox.addEventListener('click', (e) => {
             e.stopPropagation();
             this.toggleTaskCompletion(task.id);
@@ -450,7 +486,7 @@ class TaskManager {
             // Use native Electron dialog
             const confirmed = await ipcRenderer.invoke('show-delete-confirmation', 
                 task.name, 
-                task.getFormattedTime()
+                this.getFormattedTaskTime(task)
             );
             
             if (confirmed) {
@@ -459,7 +495,7 @@ class TaskManager {
         } catch (error) {
             console.error('Failed to show delete confirmation:', error);
             // Fallback to simple confirmation
-            const confirmed = confirm(`确定要删除任务 "${task.name}" 吗？\n累计时间 ${task.getFormattedTime()} 将会丢失。`);
+            const confirmed = confirm(`确定要删除任务 "${task.name}" 吗？\n累计时间 ${this.getFormattedTaskTime(task)} 将会丢失。`);
             if (confirmed) {
                 this.deleteTask(taskId);
             }
@@ -479,7 +515,6 @@ class CountdownTimer {
         
         // Task integration
         this.taskManager = new TaskManager();
-        this.timerStartTime = null;
         
         // Drag state
         this.isDragging = false;
@@ -492,7 +527,12 @@ class CountdownTimer {
         
         this.timerDisplay = document.getElementById('timer-display');
         this.timerContainer = document.getElementById('timer-container');
-        
+        this.surfaceAppearance = new SurfaceAppearance(
+            document.getElementById('app-container'),
+            document.getElementById('timer-texture'),
+            document.getElementById('task-texture')
+        );
+
         this.setupEventListeners();
         this.updateDisplay();
         this.loadSettings();
@@ -613,11 +653,12 @@ class CountdownTimer {
         }
         
         this.isRunning = true;
-        this.timerStartTime = Date.now();
+        this.taskManager.startTrackingTime();
         
         this.intervalId = setInterval(() => {
             this.timeRemaining--;
             this.updateDisplay();
+            this.taskManager.updateCurrentTaskTime();
             
             if (this.timeRemaining <= 0) {
                 this.finish();
@@ -628,12 +669,7 @@ class CountdownTimer {
     }
     
     pause() {
-        // Add elapsed time to current task before pausing
-        if (this.isRunning && this.timerStartTime && this.taskManager.currentTaskId) {
-            const elapsedSeconds = Math.floor((Date.now() - this.timerStartTime) / 1000);
-            this.taskManager.addTimeToCurrentTask(elapsedSeconds);
-            this.timerStartTime = null;
-        }
+        this.taskManager.stopTrackingTime();
         
         this.isRunning = false;
         if (this.intervalId) {
@@ -644,8 +680,8 @@ class CountdownTimer {
     }
     
     reset() {
-        // Don't add time when manually resetting
-        this.timerStartTime = null;
+        // Discard the current unconfirmed interval on a manual reset.
+        this.taskManager.stopTrackingTime(false);
         this.isRunning = false;
         if (this.intervalId) {
             clearInterval(this.intervalId);
@@ -666,12 +702,8 @@ class CountdownTimer {
     }
     
     finish() {
-        // Add remaining time to current task when finishing
-        if (this.taskManager.currentTaskId && this.timerStartTime) {
-            const totalElapsed = this.initialTime;
-            this.taskManager.addTimeToCurrentTask(totalElapsed);
-        }
-        
+        // pause() settles the elapsed time into the current task, so the
+        // duration must not be added a second time here.
         this.pause();
         this.timeRemaining = 0;
         this.isFinished = true;
@@ -697,7 +729,9 @@ class CountdownTimer {
     
     updateDisplay() {
         const displayTime = Math.max(0, this.timeRemaining);
-        this.timerDisplay.textContent = displayTime.toString();
+        const digits = displayTime.toString();
+        this.timerDisplay.textContent = digits;
+        this.timerDisplay.style.setProperty('--digit-columns', digits.length * 0.63 + 0.3);
     }
     
     updateState() {
@@ -724,17 +758,14 @@ class CountdownTimer {
         const savedSettings = localStorage.getItem('timerSettings');
         if (savedSettings) {
             const settings = JSON.parse(savedSettings);
-            this.applySettings(settings);
+            this.applySettings(settings, true);
         }
     }
     
-    applySettings(settings) {
-        if (settings.defaultTime !== undefined) {
+    applySettings(settings, isInitialLoad = false) {
+        localStorage.setItem('timerSettings', JSON.stringify(settings));
+        if (settings.defaultTime !== undefined && settings.defaultTime !== this.initialTime) {
             this.setTime(settings.defaultTime);
-        }
-        
-        if (settings.windowWidth !== undefined && settings.windowHeight !== undefined) {
-            ipcRenderer.send('set-window-size', settings.windowWidth, settings.windowHeight);
         }
         
         if (settings.fontSize !== undefined) {
@@ -742,8 +773,10 @@ class CountdownTimer {
         }
         
         if (settings.backgroundColor !== undefined) {
-            this.applyBackgroundColor(settings.backgroundColor);
+            applySurfaceColor(document.documentElement, settings.backgroundColor);
         }
+
+        this.surfaceAppearance.apply(settings.surface);
         
         if (settings.alwaysOnTop !== undefined) {
             ipcRenderer.send('set-always-on-top', settings.alwaysOnTop);
@@ -758,29 +791,32 @@ class CountdownTimer {
             this.taskManager.setVisibility(settings.showTaskBar);
         }
         
-        // Handle task bar default expanded state
-        if (settings.taskBarDefaultExpanded !== undefined && settings.showTaskBar) {
+        // Handle task bar default expanded state.
+        // This preference decides the drawer state when the app starts. Applying
+        // it on a live settings update would collapse the drawer the user is
+        // currently working with.
+        if (isInitialLoad && settings.taskBarDefaultExpanded !== undefined && settings.showTaskBar) {
             if (settings.taskBarDefaultExpanded !== this.taskManager.isExpanded) {
-                this.taskManager.toggleExpanded();
+                this.taskManager.isExpanded = settings.taskBarDefaultExpanded;
+                this.taskManager.saveData();
+                this.taskManager.updateExpansion();
             }
         }
         
-        localStorage.setItem('timerSettings', JSON.stringify(settings));
+        if (settings.windowWidth !== undefined && settings.windowHeight !== undefined) {
+            this.taskManager.updateWindowSize();
+        }
     }
     
     applyFontSize(fontSize) {
         const root = document.documentElement;
         if (fontSize === 'auto') {
-            root.style.setProperty('--font-size', 'clamp(16px, 8vw, 48px)');
+            root.style.removeProperty('--font-size');
         } else {
             root.style.setProperty('--font-size', `${fontSize}px`);
         }
     }
-    
-    applyBackgroundColor(backgroundColor) {
-        const root = document.documentElement;
-        root.style.setProperty('--bg-color', backgroundColor);
-    }
+
 }
 
 const timer = new CountdownTimer();
