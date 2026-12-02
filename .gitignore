@@ -1,0 +1,5 @@
+node_modules/
+dist/
+.oil-ui/
+.DS_Store
+__pycache__/

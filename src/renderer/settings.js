@@ -355,7 +355,7 @@ class SettingsManager {
     }
     
     handleExitApplication() {
-        const confirmed = confirm('确定要退出桌面倒计时吗？');
+        const confirmed = confirm('确定要退出 RillRill 吗？');
         if (confirmed) {
             ipcRenderer.send('quit-application');
         }

@@ -1,6 +1,13 @@
 const { app, BrowserWindow, ipcMain, Menu, dialog } = require('electron');
 const path = require('path');
 
+const APP_NAME = 'RillRill';
+const iconPath = path.join(__dirname, 'src', 'assets', 'icon-512.png');
+// Keep the existing profile for saved tasks and settings when the display name changes.
+const userDataPath = app.getPath('userData');
+app.setName(APP_NAME);
+app.setPath('userData', userDataPath);
+
 const MIN_TIMER_SIZE = 80;
 const MAX_TIMER_SIZE = 400;
 
@@ -22,6 +29,7 @@ function createMainWindow() {
     resizable: true,
     movable: true,
     skipTaskbar: true,
+    icon: iconPath,
     webPreferences: {
       nodeIntegration: true,
       contextIsolation: false,
@@ -93,7 +101,8 @@ function createSettingsWindow() {
     height: 265,
     frame: false,
     transparent: true,
-    title: '设置',
+    title: `${APP_NAME} 设置`,
+    icon: iconPath,
     resizable: false,
     alwaysOnTop: true,
     parent: mainWindow,
@@ -114,6 +123,7 @@ function createSettingsWindow() {
 }
 
 app.whenReady().then(() => {
+  if (app.dock) app.dock.setIcon(iconPath);
   createMainWindow();
   
   Menu.setApplicationMenu(null);

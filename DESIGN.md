@@ -1,4 +1,4 @@
-# Countdown Timer Desktop Application Design
+# RillRill Desktop Application Design
 
 ## Overview
 A minimal floating desktop countdown timer that displays remaining time in seconds with intuitive mouse controls and a settings panel.

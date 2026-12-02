@@ -26,7 +26,7 @@
   },
   "build": {
     "appId": "com.user.countdown-timer",
-    "productName": "Countdown Timer",
+    "productName": "RillRill",
     "directories": {
       "output": "dist"
     },

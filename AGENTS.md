@@ -22,8 +22,8 @@ There is **no test, lint, or typecheck command** — the project has no test run
 - `src/renderer/materials/` — surface textures, lighting, and lettering
 - `src/assets/` — app icons (`.icns` / `.ico` / `.png`) and `logo.svg`
 - `build/entitlements.mac.plist` — macOS hardened-runtime entitlements
-- `convert-svg.py` — regenerates the icon set from `logo.svg`
-- `dist/` — electron-builder output (committed to the repo)
+- `convert-svg.py` — regenerates the icon set from `logo.svg` with `rsvg-convert` and macOS `iconutil`
+- `dist/` — local electron-builder output (ignored by Git)
 - `DESIGN.md` — feature/UI spec. `CLAUDE.md` — drawer layout architecture plus approaches that already failed
 
 ## Code style
@@ -59,13 +59,13 @@ There is **no test, lint, or typecheck command** — the project has no test run
 
 ## PR & commit conventions
 
-- Branch from `main` (the repo has no remote configured)
+- Branch from `main`
 - Commit messages follow the existing imperative style, e.g. `Implement task list functionality`, `Fix task bar display and interaction issues`
 - Confirm `npm run dev` behaves correctly before committing
 
 ## Security
 
-- No `.gitignore` exists and both `node_modules/` and `dist/` are tracked in git — do not commit further build output; add a `.gitignore` if asked
+- Keep installed dependencies, packaging output, and local preview artifacts out of Git
 - Never commit secrets or machine-local paths
 - The renderer has `nodeIntegration: true` / `contextIsolation: false` — treat renderer content as trusted-local, and do not inject remote or user-supplied HTML into these windows
 - Switching to `contextIsolation: true` requires preload scripts and a refactor of every `require('electron')` call in the renderer
