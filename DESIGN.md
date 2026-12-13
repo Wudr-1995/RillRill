@@ -412,47 +412,12 @@ const enhancedSettings = {
 
 ## 6. Integration with Existing Timer Logic
 
-### 6.1 Modified CountdownTimer Class
-```javascript
-class CountdownTimer {
-  constructor() {
-    // Existing properties...
-    this.taskManager = new TaskManager();
-    this.timerStartTime = null;
-  }
-  
-  start() {
-    // Existing start logic...
-    this.timerStartTime = Date.now();
-    // ... rest of start method
-  }
-  
-  pause() {
-    // Add time to current task when pausing
-    if (this.isRunning && this.timerStartTime && this.taskManager.currentTaskId) {
-      const elapsedSeconds = Math.floor((Date.now() - this.timerStartTime) / 1000);
-      this.taskManager.addTimeToCurrentTask(elapsedSeconds);
-      this.timerStartTime = null;
-    }
-    // Existing pause logic...
-  }
-  
-  finish() {
-    // Add remaining time to current task when finishing
-    if (this.taskManager.currentTaskId) {
-      const totalElapsed = this.initialTime - this.timeRemaining;
-      this.taskManager.addTimeToCurrentTask(totalElapsed);
-    }
-    // Existing finish logic...
-  }
-  
-  reset() {
-    // Don't add time when resetting manually
-    this.timerStartTime = null;
-    // Existing reset logic...
-  }
-}
-```
+### 6.1 Elapsed time and checkpoints
+
+- Use the same monotonic deadline for countdown display and task tracking. A delayed callback can only charge time up to that deadline.
+- Store whole seconds in `totalTime` and the remaining milliseconds in `remainderMs`. Legacy tasks default to zero remainder.
+- Commit the active segment on pause, task change, task completion, timer finish and normal window unload. Keep the remaining countdown in milliseconds across pauses.
+- About every 15 seconds, save a snapshot including the current segment without adding it to the in-memory total. Manual reset discards the uncommitted segment and rewrites the snapshot.
 
 ## 7. Window Size Management
 
@@ -519,33 +484,14 @@ function initializeTaskData() {
 ## 9. Error Handling and Edge Cases
 
 ### 9.1 Data Corruption Handling
-```javascript
-function validateTaskData(data) {
-  if (!data || typeof data !== 'object') return false;
-  if (!Array.isArray(data.tasks)) return false;
-  
-  // Validate each task
-  for (let task of data.tasks) {
-    if (!task.id || !task.name || typeof task.totalTime !== 'number') {
-      return false;
-    }
-  }
-  
-  return true;
-}
 
-function recoverFromCorruption() {
-  console.warn('Task data corrupted, initializing fresh data');
-  localStorage.removeItem('taskData');
-  initializeTaskData();
-}
-```
+The renderer validates tasks independently and clears stale selections. Invalid settings fall back to defaults. Before rewriting a damaged record, it stores the original string in `taskData.backup` or `timerSettings.backup`.
 
 ### 9.2 Performance Considerations
-- Limit maximum tasks to 100
-- Use virtual scrolling for > 10 tasks
-- Debounce time updates to avoid excessive localStorage writes
-- Cache DOM elements to minimize queries
+
+- Keep task and row maps keyed by ID. Update affected rows in place and serialize the list once per change.
+- Coalesce drawer resizing with animation frames. Save native window dimensions after 200 ms of inactivity or at resize end.
+- Generate textures in a module worker with a single in-flight batch. Skip the closed drawer, use a reduced pixel budget during resize and restore full quality after 160 ms.
 
 ## 10. Testing Strategy
 

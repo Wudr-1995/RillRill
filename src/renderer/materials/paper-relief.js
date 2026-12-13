@@ -1,4 +1,4 @@
-const { hash, noise, smoothstep, surfaceNormals } = require('./texture-math');
+import { hash, noise, smoothstep, surfaceNormals } from './texture-math.js';
 
 // The separate surface and illumination passes are inspired by Typewriter Nocturne
 // (MIT), lib/nocturne/lighting/paper-light.ts at 82e40d3. This renderer uses its
@@ -35,7 +35,7 @@ function clampRelief(value, spread) {
 }
 
 function paintPaper(surface, { light, intensity, position }, { drawer, offset, ratio, referenceHeight }) {
-    const { image, context, paper } = surface;
+    const { image, paper } = surface;
     const { width, height, data } = image;
     const { albedo, normals } = paper;
     const gain = intensity / 100;
@@ -101,7 +101,6 @@ function paintPaper(surface, { light, intensity, position }, { drawer, offset, r
             data[pixel + 3] = 255;
         }
     }
-    context.putImageData(image, 0, 0);
 }
 
-module.exports = { createPaperSurface, paintPaper };
+export { createPaperSurface, paintPaper };

@@ -72,6 +72,10 @@ function configureTimerWindowResize(window) {
     }
   });
 
+  window.on('resized', () => {
+    window.webContents.send('timer-resize-ended');
+  });
+
   return (width, baseHeight, nextDrawerHeight) => {
     // Drawer toggles, the drawer grip and settings set an explicit layout.
     // Only native window resizes outside that path update the saved base size.

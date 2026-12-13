@@ -42,4 +42,4 @@ function smoothstep(from, to, value) {
     return t * t * (3 - 2 * t);
 }
 
-module.exports = { hash, noise, smoothstep, surfaceNormals };
+export { hash, noise, smoothstep, surfaceNormals };

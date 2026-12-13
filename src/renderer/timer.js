@@ -1,12 +1,19 @@
 const { ipcRenderer } = require('electron');
 const { SurfaceAppearance, applySurfaceColor } = require('./materials/renderer');
+const { readData, writeData, normalizeTasks, normalizeSettings } = require('./storage');
 
-// Task class for individual tasks
+const CHECKPOINT_MS = 15000;
+
+function nowMs() {
+    return Math.round(performance.now());
+}
+
 class Task {
     constructor(name) {
         this.id = `task-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
         this.name = name;
-        this.totalTime = 0; // Total seconds accumulated
+        this.totalTime = 0;
+        this.remainderMs = 0;
         this.completed = false;
         this.createdAt = new Date().toISOString();
     }
@@ -25,184 +32,140 @@ class Task {
 
 // Task Manager class
 class TaskManager {
-    constructor() {
-        this.tasks = [];
-        this.currentTaskId = null;
+    constructor(settings, surfaceAppearance) {
+        this.surfaceAppearance = surfaceAppearance;
+        this.settings = settings;
         this.trackingStartedAt = null;
         this.drawerClosing = null;
-        this.isVisible = true;
-        this.isExpanded = false;
-        this.customHeight = 90; // Default height
-        this.loadData();
+        this.resizeFrame = null;
+        this.resizeSave = null;
+        const data = readData('taskData', normalizeTasks);
+        const { tasks } = data;
+        this.currentTaskId = data.currentTaskId;
+        this.isVisible = data.isVisible;
+        this.isExpanded = data.isExpanded;
+        this.customHeight = data.customHeight;
+        this.tasks = new Map(tasks.map(task => [task.id, task]));
+        this.rows = new Map();
         this.initializeUI();
     }
-    
-    // Data persistence methods
+
+    // A snapshot includes the live segment without committing it in memory.
+    // Manual reset can still discard that segment after a checkpoint.
     saveData() {
-        try {
-            const taskData = {
-                version: '2.0',
-                tasks: this.tasks,
-                currentTaskId: this.currentTaskId,
-                isVisible: this.isVisible,
-                isExpanded: this.isExpanded,
-                customHeight: this.customHeight,
-                lastUpdated: new Date().toISOString()
-            };
-            localStorage.setItem('taskData', JSON.stringify(taskData));
-        } catch (error) {
-            console.error('Failed to save task data:', error);
-        }
+        const current = this.getCurrentTask();
+        const elapsed = this.getElapsedTaskTime();
+        const tasks = Array.from(this.tasks.values(), task =>
+            task === current && elapsed ? { ...task, ...this.accumulated(task, elapsed) } : task
+        );
+        return writeData('taskData', {
+            version: '2.0',
+            tasks,
+            currentTaskId: this.currentTaskId,
+            isVisible: this.isVisible,
+            isExpanded: this.isExpanded,
+            customHeight: this.customHeight,
+            lastUpdated: new Date().toISOString()
+        });
     }
-    
-    loadData() {
-        try {
-            const savedData = localStorage.getItem('taskData');
-            if (savedData) {
-                const taskData = JSON.parse(savedData);
-                if (this.validateTaskData(taskData)) {
-                    this.tasks = taskData.tasks || [];
-                    this.currentTaskId = taskData.currentTaskId || null;
-                    this.isVisible = taskData.isVisible !== undefined ? taskData.isVisible : true;
-                    this.isExpanded = taskData.isExpanded !== undefined ? taskData.isExpanded : false;
-                    this.customHeight = taskData.customHeight || 90;
-                } else {
-                    this.recoverFromCorruption();
-                }
-            } else {
-                this.initializeDefaultData();
-            }
-        } catch (error) {
-            console.error('Failed to load task data:', error);
-            this.recoverFromCorruption();
-        }
-    }
-    
-    validateTaskData(data) {
-        if (!data || typeof data !== 'object') return false;
-        if (!Array.isArray(data.tasks)) return false;
-        
-        for (let task of data.tasks) {
-            if (!task.id || !task.name || typeof task.totalTime !== 'number') {
-                return false;
-            }
-        }
-        return true;
-    }
-    
-    recoverFromCorruption() {
-        console.warn('Task data corrupted, initializing fresh data');
-        localStorage.removeItem('taskData');
-        this.initializeDefaultData();
-    }
-    
-    initializeDefaultData() {
-        this.tasks = [];
-        this.currentTaskId = null;
-        this.isVisible = true;
-        this.isExpanded = false;
-        this.customHeight = 90;
-        this.saveData();
-    }
-    
-    // Task CRUD operations
+
     createTask(name) {
-        if (!name || name.trim().length === 0) return null;
-        
+        if (!name?.trim()) return null;
         const task = new Task(name.trim());
-        this.tasks.push(task);
-        this.saveData();
-        this.renderTasks();
+        this.tasks.set(task.id, task);
+        this.appendTask(task);
+        this.selectTask(task.id);
         return task;
     }
-    
+
     selectTask(taskId) {
-        if (this.tasks.find(task => task.id === taskId && !task.completed)) {
-            if (this.currentTaskId !== taskId && this.trackingStartedAt !== null) {
-                const now = performance.now();
-                this.settleCurrentTaskTime(now);
-                this.trackingStartedAt = now;
-            }
-            this.currentTaskId = taskId;
-            this.saveData();
-            this.renderTasks();
-            return true;
-        }
-        return false;
-    }
-    
-    toggleTaskCompletion(taskId) {
-        const task = this.tasks.find(task => task.id === taskId);
-        if (task) {
-            if (!task.completed && this.currentTaskId === taskId) {
-                this.settleCurrentTaskTime();
-                this.currentTaskId = null;
-            }
-            task.completed = !task.completed;
-            this.saveData();
-            this.renderTasks();
-            return true;
-        }
-        return false;
-    }
-    
-    deleteTask(taskId) {
-        const taskIndex = this.tasks.findIndex(task => task.id === taskId);
-        if (taskIndex !== -1) {
-            // If deleting the current task, unselect it
-            if (this.currentTaskId === taskId) {
-                this.currentTaskId = null;
-            }
-            this.tasks.splice(taskIndex, 1);
-            this.saveData();
-            this.renderTasks();
-            return true;
-        }
-        return false;
-    }
-    
-    startTrackingTime() {
-        this.trackingStartedAt = performance.now();
+        const task = this.tasks.get(taskId);
+        if (!task || task.completed) return false;
+        if (this.currentTaskId === taskId) return true;
+
+        this.settleCurrentTaskTime();
+        this.rows.get(this.currentTaskId)?.classList.remove('selected');
+        this.currentTaskId = taskId;
+        this.rows.get(taskId).classList.add('selected');
+        this.saveData();
+        return true;
     }
 
-    stopTrackingTime(saveElapsed = true) {
-        if (saveElapsed && this.settleCurrentTaskTime()) {
-            this.saveData();
+    toggleTaskCompletion(taskId) {
+        const task = this.tasks.get(taskId);
+        if (!task) return false;
+        const row = this.rows.get(taskId);
+        if (this.currentTaskId === taskId) {
+            this.settleCurrentTaskTime();
+            this.currentTaskId = null;
+            row.classList.remove('selected');
         }
+        task.completed = !task.completed;
+        row.classList.toggle('completed', task.completed);
+        row.querySelector('.task-checkbox').checked = task.completed;
+        this.saveData();
+        return true;
+    }
+
+    deleteTask(taskId) {
+        if (!this.tasks.delete(taskId)) return false;
+        if (this.currentTaskId === taskId) this.currentTaskId = null;
+        this.rows.get(taskId).remove();
+        this.rows.delete(taskId);
+        this.saveData();
+        return true;
+    }
+
+    startTrackingTime(now, deadline) {
+        this.trackingStartedAt = now;
+        this.deadline = deadline;
+    }
+
+    stopTrackingTime(saveElapsed = true, now = nowMs()) {
+        if (this.trackingStartedAt === null) return;
+        if (saveElapsed) this.settleCurrentTaskTime(now);
         this.trackingStartedAt = null;
         this.updateCurrentTaskTime();
+        if (this.currentTaskId) this.saveData();
     }
 
-    getElapsedTaskTime(now = performance.now()) {
-        return this.trackingStartedAt === null ? 0 : Math.floor((now - this.trackingStartedAt) / 1000);
+    getElapsedTaskTime(now = nowMs()) {
+        if (this.trackingStartedAt === null) return 0;
+        return Math.max(0, Math.min(now, this.deadline) - this.trackingStartedAt);
     }
 
-    settleCurrentTaskTime(now) {
+    accumulated(task, elapsed) {
+        const ms = task.remainderMs + elapsed;
+        return { totalTime: task.totalTime + Math.floor(ms / 1000), remainderMs: ms % 1000 };
+    }
+
+    settleCurrentTaskTime(now = nowMs()) {
+        if (this.trackingStartedAt === null) return;
         const task = this.getCurrentTask();
         const elapsed = this.getElapsedTaskTime(now);
-        if (!task || task.completed || elapsed === 0) return false;
-
-        task.totalTime += elapsed;
-        return true;
+        this.trackingStartedAt = now;
+        if (task && elapsed) {
+            Object.assign(task, this.accumulated(task, elapsed));
+            this.rows.get(task.id).querySelector('.task-time').textContent = Task.formatTime(task.totalTime);
+        }
     }
 
     getFormattedTaskTime(task) {
-        const elapsed = task.id === this.currentTaskId && !task.completed ? this.getElapsedTaskTime() : 0;
-        return Task.formatTime(task.totalTime + elapsed);
+        const elapsed = task.id === this.currentTaskId ? this.getElapsedTaskTime() : 0;
+        return Task.formatTime(this.accumulated(task, elapsed).totalTime);
     }
 
     updateCurrentTaskTime() {
         const task = this.getCurrentTask();
-        const time = this.taskList?.querySelector('.task-item.selected .task-time');
-        if (task && time) {
-            time.textContent = this.getFormattedTaskTime(task);
+        if (task) {
+            this.rows.get(task.id).querySelector('.task-time').textContent = this.getFormattedTaskTime(task);
         }
     }
-    
+
     getCurrentTask() {
-        return this.tasks.find(task => task.id === this.currentTaskId) || null;
+        return this.tasks.get(this.currentTaskId) ?? null;
     }
-    
+
     // UI methods
     initializeUI() {
         this.taskToggle = document.getElementById('task-toggle');
@@ -217,13 +180,14 @@ class TaskManager {
         this.setupEventListeners();
         this.updateTaskBarHeight();
         this.updateVisibility();
-        this.renderTasks();
+        for (const task of this.tasks.values()) this.appendTask(task);
     }
     
     setupEventListeners() {
         ipcRenderer.on('timer-window-resized', (_event, width, baseHeight) => {
             this.saveResizedWindowSize(width, baseHeight);
         });
+        ipcRenderer.on('timer-resize-ended', () => this.flushWindowSize());
 
         // Toggle button click
         if (this.taskToggle) {
@@ -264,8 +228,6 @@ class TaskManager {
             });
         }
         
-        // Context menu functionality removed
-        
         // Resize handle drag functionality
         if (this.resizeHandle) {
             this.setupResizeHandle();
@@ -289,15 +251,27 @@ class TaskManager {
                 const deltaY = e.screenY - startY;
                 const newHeight = Math.max(90, Math.min(300, startHeight + deltaY));
                 
+                if (newHeight === this.customHeight) return;
                 this.customHeight = newHeight;
-                this.updateTaskBarHeight();
-                this.updateWindowSize();
+                if (this.resizeFrame === null) {
+                    this.resizeFrame = requestAnimationFrame(() => {
+                        this.resizeFrame = null;
+                        this.updateTaskBarHeight();
+                        this.updateWindowSize();
+                    });
+                }
             };
             
             const handleMouseUp = () => {
                 isResizing = false;
                 document.removeEventListener('mousemove', handleMouseMove);
                 document.removeEventListener('mouseup', handleMouseUp);
+                if (this.resizeFrame !== null) {
+                    cancelAnimationFrame(this.resizeFrame);
+                    this.resizeFrame = null;
+                    this.updateTaskBarHeight();
+                    this.updateWindowSize();
+                }
                 this.saveData();
             };
             
@@ -333,6 +307,7 @@ class TaskManager {
         this.taskToggle.setAttribute('aria-label', expanded ? '收起任务抽屉' : '展开任务抽屉');
         this.taskBar.inert = !expanded;
         this.taskBar.classList.toggle('expanded', expanded);
+        this.surfaceAppearance.setDrawerVisible(expanded);
 
         if (animate && wasExpanded && !expanded) {
             const transitions = this.taskBar.getAnimations();
@@ -362,30 +337,25 @@ class TaskManager {
     }
 
     updateWindowSize() {
-        try {
-            const settings = JSON.parse(localStorage.getItem('timerSettings')) || {};
-            const baseWidth = settings.windowWidth || 120;
-            const baseHeight = settings.windowHeight || 120;
-            const drawerVisible = this.isVisible && (this.isExpanded || this.drawerClosing);
-            const drawerHeight = drawerVisible ? this.customHeight : 0;
-
-            document.documentElement.style.setProperty('--base-height', `${baseHeight}px`);
-            ipcRenderer.send('set-window-size', baseWidth, baseHeight, drawerHeight);
-        } catch (error) {
-            console.error('Failed to update window size:', error);
-        }
+        const { windowWidth = 120, windowHeight = 120 } = this.settings;
+        const visible = this.isVisible && (this.isExpanded || this.drawerClosing);
+        document.documentElement.style.setProperty('--base-height', `${windowHeight}px`);
+        ipcRenderer.send('set-window-size', windowWidth, windowHeight, visible ? this.customHeight : 0);
     }
 
     saveResizedWindowSize(width, baseHeight) {
         document.documentElement.style.setProperty('--base-height', `${baseHeight}px`);
-        try {
-            const settings = JSON.parse(localStorage.getItem('timerSettings')) || {};
-            settings.windowWidth = width;
-            settings.windowHeight = baseHeight;
-            localStorage.setItem('timerSettings', JSON.stringify(settings));
-        } catch (error) {
-            console.error('Failed to save resized window dimensions:', error);
-        }
+        this.settings.windowWidth = width;
+        this.settings.windowHeight = baseHeight;
+        clearTimeout(this.resizeSave);
+        this.resizeSave = setTimeout(() => this.flushWindowSize(), 200);
+    }
+
+    flushWindowSize() {
+        if (this.resizeSave === null) return;
+        clearTimeout(this.resizeSave);
+        this.resizeSave = null;
+        writeData('timerSettings', this.settings);
     }
 
     showAddTaskInput() {
@@ -405,31 +375,16 @@ class TaskManager {
     }
     
     confirmAddTask() {
-        if (this.addTaskInput) {
-            const taskName = this.addTaskInput.value.trim();
-            if (taskName) {
-                const newTask = this.createTask(taskName);
-                if (newTask) {
-                    // Auto-select the new task
-                    this.selectTask(newTask.id);
-                }
-            }
-            this.hideAddTaskInput();
-        }
+        this.createTask(this.addTaskInput.value);
+        this.hideAddTaskInput();
     }
-    
-    renderTasks() {
-        if (!this.taskList) return;
-        
-        this.taskList.innerHTML = '';
-        
-        // Always show task list, even if empty
-        this.tasks.forEach(task => {
-            const taskElement = this.createTaskElement(task);
-            this.taskList.appendChild(taskElement);
-        });
+
+    appendTask(task) {
+        const row = this.createTaskElement(task);
+        this.rows.set(task.id, row);
+        this.taskList.appendChild(row);
     }
-    
+
     createTaskElement(task) {
         const taskElement = document.createElement('div');
         taskElement.className = 'task-item';
@@ -445,7 +400,7 @@ class TaskManager {
         
         taskElement.innerHTML = `
             <input type="checkbox" class="task-checkbox" ${task.completed ? 'checked' : ''}>
-            <span class="task-name surface-text ${task.completed ? 'completed' : ''}"></span>
+            <span class="task-name surface-text"></span>
             <span class="task-time surface-text">${this.getFormattedTaskTime(task)}</span>
         `;
         
@@ -476,10 +431,8 @@ class TaskManager {
         return taskElement;
     }
     
-    // Context menu methods removed - right-click now directly triggers delete confirmation
-    
     async confirmDeleteTask(taskId) {
-        const task = this.tasks.find(t => t.id === taskId);
+        const task = this.tasks.get(taskId);
         if (!task) return;
         
         try {
@@ -505,16 +458,12 @@ class TaskManager {
 
 class CountdownTimer {
     constructor() {
-        this.timeRemaining = 300; // 5 minutes default
+        this.remainingMs = 300000;
         this.initialTime = 300;
         this.isRunning = false;
         this.isFinished = false;
-        this.intervalId = null;
+        this.tickId = null;
         this.finishTimeoutId = null;
-        this.finishTime = null;
-        
-        // Task integration
-        this.taskManager = new TaskManager();
         
         // Drag state
         this.isDragging = false;
@@ -532,10 +481,12 @@ class CountdownTimer {
             document.getElementById('timer-texture'),
             document.getElementById('task-texture')
         );
+        const settings = readData('timerSettings', normalizeSettings);
+        this.taskManager = new TaskManager(settings, this.surfaceAppearance);
 
         this.setupEventListeners();
         this.updateDisplay();
-        this.loadSettings();
+        this.applySettings(settings, true);
         this.updateState();
     }
     
@@ -621,6 +572,12 @@ class CountdownTimer {
             this.handleRightClick();
         });
         
+        // Electron waits for synchronous beforeunload handlers during app.quit().
+        window.addEventListener('beforeunload', () => {
+            if (this.isRunning) this.pause();
+            this.taskManager.flushWindowSize();
+        });
+
         ipcRenderer.on('timer-settings-updated', (event, settings) => {
             this.applySettings(settings);
         });
@@ -644,89 +601,94 @@ class CountdownTimer {
     }
     
     handleRightClick() {
+        this.taskManager.flushWindowSize();
         ipcRenderer.send('open-settings');
     }
     
+    get timeRemaining() {
+        return Math.ceil(this.remainingMs / 1000);
+    }
+
     start() {
-        if (this.timeRemaining <= 0) {
-            this.reset();
-        }
-        
+        if (this.isRunning || this.isFinished) return;
+        const now = nowMs();
+        this.deadline = now + this.remainingMs;
+        this.nextCheckpoint = now + CHECKPOINT_MS;
         this.isRunning = true;
-        this.taskManager.startTrackingTime();
-        
-        this.intervalId = setInterval(() => {
-            this.timeRemaining--;
-            this.updateDisplay();
-            this.taskManager.updateCurrentTaskTime();
-            
-            if (this.timeRemaining <= 0) {
-                this.finish();
-            }
-        }, 1000);
-        
+        this.taskManager.startTrackingTime(now, this.deadline);
         this.updateState();
+        this.tick();
     }
-    
+
+    tick() {
+        const now = nowMs();
+        this.remainingMs = Math.max(0, this.deadline - now);
+        if (!this.remainingMs) {
+            this.finish();
+            return;
+        }
+        this.updateDisplay();
+        this.taskManager.updateCurrentTaskTime();
+        if (now >= this.nextCheckpoint) {
+            if (this.taskManager.currentTaskId) this.taskManager.saveData();
+            this.nextCheckpoint = now + CHECKPOINT_MS;
+        }
+
+        // Schedule the next visible second boundary, including fractional resumes.
+        const boundary = this.deadline - (this.timeRemaining - 1) * 1000;
+        this.tickId = setTimeout(() => this.tick(), Math.max(1, boundary - nowMs()));
+    }
+
+    stop(saveElapsed, now) {
+        clearTimeout(this.tickId);
+        this.tickId = null;
+        this.isRunning = false;
+        this.taskManager.stopTrackingTime(saveElapsed, now);
+    }
+
     pause() {
-        this.taskManager.stopTrackingTime();
-        
-        this.isRunning = false;
-        if (this.intervalId) {
-            clearInterval(this.intervalId);
-            this.intervalId = null;
+        if (!this.isRunning) return;
+        const now = nowMs();
+        this.remainingMs = Math.max(0, this.deadline - now);
+        if (!this.remainingMs) {
+            this.finish();
+            return;
         }
+        this.stop(true, now);
+        this.updateDisplay();
         this.updateState();
     }
-    
+
     reset() {
-        // Discard the current unconfirmed interval on a manual reset.
-        this.taskManager.stopTrackingTime(false);
-        this.isRunning = false;
-        if (this.intervalId) {
-            clearInterval(this.intervalId);
-            this.intervalId = null;
-        }
-        
-        // Clear finished state and any pending timeout
+        // Discard only the live segment, unless the deadline already passed.
+        const now = nowMs();
+        if (this.isRunning) this.stop(now >= this.deadline, now);
+        clearTimeout(this.finishTimeoutId);
+        this.finishTimeoutId = null;
         this.isFinished = false;
-        this.finishTime = null;
-        if (this.finishTimeoutId) {
-            clearTimeout(this.finishTimeoutId);
-            this.finishTimeoutId = null;
-        }
-        
-        this.timeRemaining = this.initialTime;
+        this.remainingMs = this.initialTime * 1000;
         this.updateDisplay();
         this.updateState();
     }
-    
+
     finish() {
-        // pause() settles the elapsed time into the current task, so the
-        // duration must not be added a second time here.
-        this.pause();
-        this.timeRemaining = 0;
+        this.stop(true, this.deadline);
+        this.remainingMs = 0;
         this.isFinished = true;
-        this.finishTime = Date.now();
-        this.updateDisplay();
-        this.updateState(); // This will set to 'finished-blinking'
-        
-        // After 2.5 seconds of blinking, switch to static red state
         this.finishTimeoutId = setTimeout(() => {
-            this.updateState(); // This will set to 'finished-static'
+            this.finishTimeoutId = null;
+            this.updateState();
         }, 2500);
-    }
-    
-    setTime(seconds) {
-        this.initialTime = seconds;
-        if (this.isRunning) {
-            this.pause();
-        }
-        this.timeRemaining = seconds;
         this.updateDisplay();
         this.updateState();
     }
-    
+
+    setTime(seconds) {
+        if (this.isRunning) this.pause();
+        this.initialTime = seconds;
+        this.reset();
+    }
+
     updateDisplay() {
         const displayTime = Math.max(0, this.timeRemaining);
         const digits = displayTime.toString();
@@ -738,32 +700,18 @@ class CountdownTimer {
         this.timerContainer.className = '';
         
         if (this.isFinished) {
-            // Check if we should still be blinking (within 2.5 seconds of finish)
-            const timeSinceFinish = Date.now() - (this.finishTime || Date.now());
-            if (timeSinceFinish < 2500 && this.finishTime) {
-                this.timerContainer.classList.add('finished-blinking');
-            } else {
-                this.timerContainer.classList.add('finished-static');
-            }
+            this.timerContainer.classList.add(this.finishTimeoutId ? 'finished-blinking' : 'finished-static');
         } else if (this.isRunning) {
             this.timerContainer.classList.add('running');
-        } else if (this.timeRemaining < this.initialTime) {
+        } else if (this.remainingMs < this.initialTime * 1000) {
             this.timerContainer.classList.add('paused');
         } else {
             this.timerContainer.classList.add('ready');
         }
     }
     
-    loadSettings() {
-        const savedSettings = localStorage.getItem('timerSettings');
-        if (savedSettings) {
-            const settings = JSON.parse(savedSettings);
-            this.applySettings(settings, true);
-        }
-    }
-    
     applySettings(settings, isInitialLoad = false) {
-        localStorage.setItem('timerSettings', JSON.stringify(settings));
+        this.taskManager.settings = settings;
         if (settings.defaultTime !== undefined && settings.defaultTime !== this.initialTime) {
             this.setTime(settings.defaultTime);
         }
@@ -803,7 +751,7 @@ class CountdownTimer {
             }
         }
         
-        if (settings.windowWidth !== undefined && settings.windowHeight !== undefined) {
+        if (!isInitialLoad && settings.windowWidth !== undefined && settings.windowHeight !== undefined) {
             this.taskManager.updateWindowSize();
         }
     }

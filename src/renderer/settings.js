@@ -1,10 +1,9 @@
 const { ipcRenderer } = require('electron');
 const { SurfaceAppearance, applySurfaceColor, normalizeSurface } = require('./materials/renderer');
 
-// Longest countdown the timer accepts (24 hours)
-const MAX_TIMER_SECONDS = 86400;
-const MIN_WINDOW_SIZE = 80;
-const MAX_WINDOW_SIZE = 400;
+const {
+    readData, writeData, normalizeSettings, MIN_WINDOW_SIZE, MAX_WINDOW_SIZE, MAX_TIMER_SECONDS
+} = require('./storage');
 
 /**
  * Bind a numeric input so that typing is never interrupted:
@@ -250,12 +249,9 @@ class SettingsManager {
     }
 
     loadSettings() {
-        const savedSettings = localStorage.getItem('timerSettings');
-        if (savedSettings) {
-            this.settings = { ...this.settings, ...JSON.parse(savedSettings) };
-        }
+        Object.assign(this.settings, readData('timerSettings', normalizeSettings));
     }
-    
+
     updateUI() {
         this.timerInput.value = this.settings.defaultTime;
         this.widthInput.value = this.settings.windowWidth;
@@ -348,7 +344,10 @@ class SettingsManager {
     }
 
     saveAndClose() {
-        localStorage.setItem('timerSettings', JSON.stringify(this.settings));
+        if (!writeData('timerSettings', this.settings)) {
+            alert('设置保存失败，请检查本地存储空间。');
+            return;
+        }
 
         ipcRenderer.send('update-timer-settings', this.settings);
         ipcRenderer.send('close-settings');

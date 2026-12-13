@@ -1,4 +1,4 @@
-const { noise, smoothstep, surfaceNormals } = require('./texture-math');
+import { noise, smoothstep, surfaceNormals } from './texture-math.js';
 
 // The grooves stay fixed on the surface. Different roughness along and across
 // the grain stretches the reflected light and gives individual grooves a sheen.
@@ -30,7 +30,7 @@ function brushedReflection(halfX, halfY, nx, ny, roughness) {
 }
 
 function paintMetal(surface, { light, intensity, position }, { drawer, offset, ratio, referenceHeight }) {
-    const { image, context, metal } = surface;
+    const { image, metal } = surface;
     const { width, height, data } = image;
     const { grain, roughness, normals } = metal;
     const step = 1 / (ratio * referenceHeight);
@@ -104,7 +104,6 @@ function paintMetal(surface, { light, intensity, position }, { drawer, offset, r
             data[pixel + 3] = 255;
         }
     }
-    context.putImageData(image, 0, 0);
 }
 
-module.exports = { createBrushedMetal, paintMetal };
+export { createBrushedMetal, paintMetal };

@@ -4,6 +4,7 @@
   "description": "A floating desktop countdown timer application",
   "main": "main.js",
   "scripts": {
+    "test": "node --test",
     "start": "electron .",
     "dev": "electron . --dev",
     "build": "electron-builder",
